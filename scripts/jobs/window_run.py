@@ -23,7 +23,7 @@ from core import jobs  # noqa: E402
 
 DEFAULT_HOURS = 2
 MIN_HOURS, MAX_HOURS = 0.25, 12
-ENTER_WAIT = 300           # seconds to wait for Forge mode to finish switching on
+ENTER_WAIT = 900           # seconds to wait for Forge mode to finish switching on (a cold ComfyUI start on the shared HDD took over 5 min on 2026-11-14)
 LEAVE_WAIT = 180           # seconds to wait for it to finish switching off
 
 
