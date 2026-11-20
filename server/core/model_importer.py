@@ -19,6 +19,7 @@ import shutil
 import socket
 import struct
 import sys
+import tempfile
 import threading
 import http.client
 import urllib.error
@@ -159,6 +160,17 @@ def default_fetcher(url, headers=None, deadline=None):
     return box["body"]
 
 
+def default_head(url, headers=None, deadline=None):
+    """HEAD `url` and return the HTTP status code (a 4xx/5xx comes back as its code, not an exception). Redirects are followed; the timeout is `deadline` seconds (default 20)."""
+    limit = FETCH_DEADLINE if deadline is None else deadline
+    req = urllib.request.Request(url, headers=dict(headers or {}, **{"User-Agent": "promptforge-importer/1"}), method="HEAD")
+    try:
+        with _opener().open(req, timeout=limit) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
+
+
 def default_downloader(url, dest, headers=None, max_bytes=MAX_BYTES, progress=None):
     """Stream `url` into the file `dest`; ImportError_ when the body grows past max_bytes. progress(bytes_so_far, total_or_None)."""
     req = urllib.request.Request(url, headers=dict(headers or {}, **{"User-Agent": "promptforge-importer/1"}))
@@ -167,7 +179,7 @@ def default_downloader(url, dest, headers=None, max_bytes=MAX_BYTES, progress=No
         resp = _opener().open(req, timeout=60)
     except urllib.error.HTTPError as e:
         if e.code in (401, 403) and "civitai" in (urllib.parse.urlparse(url).hostname or ""):
-            raise AuthRequired("Civitai needs you signed in to download this file")
+            raise AuthRequired("Civitai refused the download (401). It needs an API key: add or replace it in the Models panel.")
         raise
     with resp as r, open(dest, "wb") as out:
         total = int(r.headers.get("Content-Length") or 0) or None
@@ -192,6 +204,49 @@ def load_key(config_path=None):
     except (OSError, ValueError, AttributeError):
         return None
     return k.strip() if isinstance(k, str) and k.strip() else None
+
+
+def save_key(api_key, config_path=None):
+    """Store the Civitai API key in the key file (directory mode 0700, file mode 0600), written to a temp file and moved into place atomically.
+    TypeError or ValueError for bad input. The key is never logged or included in an error message."""
+    if not isinstance(api_key, str):
+        raise TypeError("the API key must be a string")
+    value = api_key.strip()
+    if not value:
+        raise ValueError("the API key is empty")
+    path = config_path or KEY_PATH
+    directory = os.path.dirname(os.path.abspath(path))
+    if not os.path.isdir(directory):
+        os.makedirs(directory, mode=0o700, exist_ok=True)
+        os.chmod(directory, 0o700)
+    fd, tmp = tempfile.mkstemp(dir=directory, prefix=".civitai-", suffix=".tmp")
+    try:
+        try:
+            os.fchmod(fd, 0o600)
+            os.write(fd, json.dumps({"api_key": value}).encode("utf-8"))
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def key_status(config_path=None):
+    """True when a Civitai API key is stored. Returns a bool only, never the key."""
+    return load_key(config_path) is not None
+
+
+def delete_key(config_path=None):
+    """Remove the stored Civitai API key. Succeeds when the key file is already absent."""
+    try:
+        os.remove(config_path or KEY_PATH)
+    except FileNotFoundError:
+        pass
 
 
 def _scrub(text, key):
@@ -228,14 +283,23 @@ def licence_verdict(flags):
     return verdict, "Civitai creator permissions: %s" % (", ".join(flags) or "none")
 
 
-def _check_file(name, size, max_bytes):
+def _gb_text(n_bytes):
+    """Binary gigabytes (1024^3 bytes) with one decimal place, labelled GB: 1.5 GB."""
+    return "%.1f GB" % (n_bytes / 1024 ** 3)
+
+
+class OversizeError(ImportError_):
+    """A file over its type's size cap. The plan turns it into a refusal it can show; everything else still raises."""
+
+
+def _check_file(name, size, max_bytes, mtype=None):
     if not str(name).lower().endswith(".safetensors"):
         raise ImportError_("only .safetensors files are accepted (not %s)" % (os.path.splitext(str(name))[1] or "this file type"))
     if size and size > max_bytes:
-        raise ImportError_("the file is %d bytes, over the %d byte limit" % (size, max_bytes))
+        raise OversizeError("%s, over the %s limit for %ss" % (_gb_text(size), _gb_text(max_bytes), str(mtype or "model").lower()))
 
 
-def fetch_plan(link, fetcher=None, key=None, models_dir=None, max_bytes=None, type_override=None):
+def fetch_plan(link, fetcher=None, key=None, models_dir=None, max_bytes=None, type_override=None, head=None):
     """The plan for `link` (a URL string or parse_link's dict) WITHOUT downloading the model: {site, model_id, version_id, name, type, base_model,
     base, trained_words, file: {name, size_bytes, sha256, url}, folder, destination, nsfw, allow_commercial_use, licence: {commercial_use, text,
     source_url}, warnings}. `fetcher(url, headers)` returns bytes (default: urllib). ImportError_ for a type we cannot place, a non-safetensors
@@ -251,6 +315,8 @@ def fetch_plan(link, fetcher=None, key=None, models_dir=None, max_bytes=None, ty
         raise
     except (urllib.error.URLError, OSError, ValueError, KeyError, TypeError) as e:
         raise ImportError_("could not read the model information: %s" % _scrub(e, key))
+    if "error" in plan:
+        return plan
     folder = TYPE_DIRS.get(str(plan["type"]).lower())
     if not folder:
         raise ImportError_("cannot place a %s model yet (loras, checkpoints and embeddings only)" % plan["type"])
@@ -260,7 +326,19 @@ def fetch_plan(link, fetcher=None, key=None, models_dir=None, max_bytes=None, ty
         plan["warnings"].append("a file named %s is already installed and will not be overwritten" % plan["file"]["name"])
     if plan["base"] is None:
         plan["warnings"].append("the base model is unknown, so mismatches cannot be flagged")
+    if key is None and plan["site"] == "civitai":
+        try:
+            if (head or default_head)(plan["file"]["url"], deadline=FETCH_DEADLINE) == 401:
+                plan["warnings"].append("Civitai needs an API key to download this file: add one in the Models panel")
+        except Exception:
+            pass
     return plan
+
+
+def _oversize_refusal(name, mtype, base_model, file_name, size, error, licence):
+    """The plan returned for a file over its size cap: the fields the page shows, the size in bytes and the refusal text (no folder, no destination)."""
+    return {"name": name, "type": mtype, "base_model": base_model, "licence": licence,
+            "file": {"name": os.path.basename(str(file_name)), "size": int(size)}, "error": error}
 
 
 def _plan_civitai(spec, fetch, key, max_bytes, type_override):
@@ -279,7 +357,12 @@ def _plan_civitai(spec, fetch, key, max_bytes, type_override):
     f = next((x for x in files if x.get("primary")), files[0])
     size = int(round(float(f.get("sizeKB") or 0) * 1024))
     mtype = type_override or model.get("type")
-    _check_file(f["name"], size, max_bytes if max_bytes is not None else max_bytes_for(mtype))
+    try:
+        _check_file(f["name"], size, max_bytes if max_bytes is not None else max_bytes_for(mtype), mtype)
+    except OversizeError as e:
+        verdict, text = licence_verdict(_flags(model.get("allowCommercialUse")))
+        return _oversize_refusal(model.get("name"), mtype, ver.get("baseModel"), f["name"], size, str(e),
+                                 {"commercial_use": verdict, "text": text, "source_url": "https://civitai.com/models/%s" % model.get("id", spec["model_id"])})
     flags = _flags(model.get("allowCommercialUse"))
     verdict, text = licence_verdict(flags)
     return {"site": "civitai", "model_id": model.get("id", spec["model_id"]), "version_id": ver.get("id"),
@@ -305,7 +388,12 @@ def _plan_hf(spec, fetch, max_bytes, type_override):
     if entry is None:
         raise ImportError_("that file is not in the repository")
     size = int(entry.get("size") or 0)
-    _check_file(spec["path"], size, cap)
+    try:
+        _check_file(spec["path"], size, cap, type_override)
+    except OversizeError as e:
+        return _oversize_refusal(os.path.splitext(os.path.basename(spec["path"]))[0], type_override, None, spec["path"], size, str(e),
+                                 {"commercial_use": "unverified", "text": "Hugging Face file: licence not read, check the repository",
+                                  "source_url": "https://huggingface.co/%s" % spec["repo"]})
     name = os.path.basename(spec["path"])
     return {"site": "huggingface", "model_id": spec["repo"], "version_id": spec["rev"], "name": os.path.splitext(name)[0], "type": type_override,
             "base_model": None, "base": None, "trained_words": [],

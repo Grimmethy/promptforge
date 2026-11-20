@@ -55,6 +55,20 @@ test('planRows shows what will be installed and flags the warnings', () => {
   assert.strictEqual(M.planRows({ file: {}, licence: {} }).find(r => r.label === 'Size').text, 'unknown');
 });
 
+test('planRows still lists Name and Size for a partial plan that carries an error', () => {
+  const plan = { name: 'N', type: 'LORA', base_model: 'Illustrious', licence: { commercial_use: 'no' },
+    file: { name: 'f.safetensors', size: 1234 }, error: 'could not read the full plan' };
+  const rows = M.planRows(plan);
+  assert.ok(rows.find(r => r.label === 'Name'));
+  assert.ok(rows.find(r => r.label === 'Size'));
+});
+
+test('gbText uses binary GB (1024^3) with one decimal', () => {
+  assert.strictEqual(M.gbText(6442450944), '6.0 GB');
+  assert.strictEqual(M.gbText(6938504356), '6.5 GB');
+  assert.strictEqual(M.gbText(0), '0.0 GB');
+});
+
 test('formatSize uses decimal GB from 1 GB up and whole MB below, and unknown for no size', () => {
   assert.strictEqual(M.formatSize(6938504356), '6.9 GB');
   assert.strictEqual(M.formatSize(228467712), '228 MB');
@@ -84,6 +98,23 @@ test('progressText says when the download goes through the signed-in session', (
   assert.strictEqual(M.progressText({ status: 'downloading', via: 'session', bytes: 0 }), 'Downloading through your signed-in Civitai session...');
   assert.strictEqual(M.progressText({ status: 'verifying', via: 'session' }), 'Verifying the file...');
   assert.strictEqual(M.progressText({ status: 'downloading', bytes: 3145728 }), 'Downloading 3 MB');
+});
+
+test('keyWarningShown is true only for a plan carrying the key warning when no key is configured', () => {
+  const KEY = 'Civitai needs an API key to download this file: add one in the Models panel';
+  assert.strictEqual(M.keyWarningShown({ warnings: [KEY] }, false), true);
+  assert.strictEqual(M.keyWarningShown({ warnings: [KEY] }, true), false);
+  assert.strictEqual(M.keyWarningShown({ warnings: [KEY] }, undefined), false);
+  assert.strictEqual(M.keyWarningShown({ warnings: ['the base model is unknown'] }, false), false);
+  assert.strictEqual(M.keyWarningShown({ warnings: [KEY + '.'] }, false), false);
+  assert.strictEqual(M.keyWarningShown({}, false), false);
+  assert.strictEqual(M.keyWarningShown(null, false), false);
+});
+
+test('keyStatusText words the Civitai API key state', () => {
+  assert.strictEqual(M.keyStatusText(true), 'Civitai API key: configured');
+  assert.strictEqual(M.keyStatusText(false), 'Civitai API key: not set');
+  assert.strictEqual(M.keyStatusText(undefined), 'Civitai API key: not set');
 });
 
 test('sessionLine words the Civitai sign-in state and when the button works', () => {
