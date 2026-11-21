@@ -1,8 +1,9 @@
 """HTTP routes of the render job queue (/api/jobs). Registered on the Flask app by server/app.py; the store is built per request so the jobs folder
-(PROMPTFORGE_JOBS_DIR) is read at call time. Reads are open to anyone who can reach the service; every write must come from this machine.
+(PROMPTFORGE_JOBS_DIR) is read at call time. Reads are open to anyone who can reach the service; every write must come from this machine or a trusted peer (see writer_allowed).
 """
 import datetime
 import os
+from urllib.parse import urlsplit
 
 from flask import jsonify, request
 
@@ -17,6 +18,30 @@ def loopback_only(req):
     return req.remote_addr in _LOCAL and not any(req.headers.get(h) for h in _PROXY_HEADERS)
 
 
+def trusted_peers(env=None):
+    """The addresses of the owner's other machines, from PROMPTFORGE_TRUSTED_PEERS (comma separated; unset or empty means none)."""
+    raw = (env if env is not None else os.environ).get("PROMPTFORGE_TRUSTED_PEERS") or ""
+    return {p.strip() for p in raw.split(",") if p.strip()}
+
+
+def _same_origin(req):
+    """A page on the peer that this service did not serve (a stray site open in a tab) sends a different Origin, so it cannot ride the peer's address."""
+    origin = req.headers.get("Origin")
+    if not origin:
+        return True
+    return urlsplit(origin).netloc.lower() == (req.host or "").lower()
+
+
+def writer_allowed(req):
+    """True for a request that may file, change or start work: from this machine, or sent DIRECTLY (no proxy header, same origin) by an address in
+    PROMPTFORGE_TRUSTED_PEERS. The two machines act as one, so the owner's other computer is trusted; anything else stays refused."""
+    if loopback_only(req):
+        return True
+    if any(req.headers.get(h) for h in _PROXY_HEADERS):
+        return False
+    return req.remote_addr in trusted_peers() and _same_origin(req)
+
+
 def _counts(records):
     out = {s: 0 for s in jobs.STATES}
     for r in records:
@@ -29,11 +54,11 @@ def register(app, store_factory=None, spawn=None, kill=None):
     make = store_factory or (lambda: jobs.JobStore())
 
     def refuse_remote():
-        return jsonify({"error": "jobs can only be filed from this machine"}), 403
+        return jsonify({"error": "jobs can only be filed from this machine or a trusted peer (PROMPTFORGE_TRUSTED_PEERS)"}), 403
 
     @app.route("/api/jobs", methods=["POST"])
     def jobs_add():
-        if not loopback_only(request):
+        if not writer_allowed(request):
             return refuse_remote()
         spec = request.get_json(force=True, silent=True)
         if not isinstance(spec, dict):
@@ -72,7 +97,7 @@ def register(app, store_factory=None, spawn=None, kill=None):
         return jsonify({"job": rec})
 
     def transition(jid, action):
-        if not loopback_only(request):
+        if not writer_allowed(request):
             return refuse_remote()
         store = make()
         if store.get(jid) is None:
@@ -95,7 +120,7 @@ def register(app, store_factory=None, spawn=None, kill=None):
 
     @app.route("/api/jobs/<jid>/edit", methods=["POST"])
     def jobs_edit(jid):
-        if not loopback_only(request):
+        if not writer_allowed(request):
             return refuse_remote()
         patch = request.get_json(force=True, silent=True)
         if not isinstance(patch, dict):
@@ -117,7 +142,7 @@ def register(app, store_factory=None, spawn=None, kill=None):
 
     @app.route("/api/jobs/window", methods=["POST"])
     def jobs_window_set():
-        if not loopback_only(request):
+        if not writer_allowed(request):
             return refuse_remote()
         body = request.get_json(force=True, silent=True)
         if not isinstance(body, dict):
@@ -129,7 +154,7 @@ def register(app, store_factory=None, spawn=None, kill=None):
 
     @app.route("/api/jobs/window", methods=["DELETE"])
     def jobs_window_clear():
-        if not loopback_only(request):
+        if not writer_allowed(request):
             return refuse_remote()
         make().clear_window()
         return jsonify({"window": None})
@@ -140,7 +165,7 @@ def register(app, store_factory=None, spawn=None, kill=None):
 
     @app.route("/api/jobs/run", methods=["POST"])
     def jobs_run_start():
-        if not loopback_only(request):
+        if not writer_allowed(request):
             return refuse_remote()
         body = request.get_json(force=True, silent=True)
         if body is not None and not isinstance(body, dict):
@@ -152,7 +177,7 @@ def register(app, store_factory=None, spawn=None, kill=None):
 
     @app.route("/api/jobs/run/stop", methods=["POST"])
     def jobs_run_stop():
-        if not loopback_only(request):
+        if not writer_allowed(request):
             return refuse_remote()
         try:
             return jsonify(job_run.stop(make(), **({"kill": kill} if kill else {})))

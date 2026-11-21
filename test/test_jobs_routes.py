@@ -67,7 +67,7 @@ class AddTest(RoutesBase):
     def test_writes_must_come_from_this_machine(self):
         r = self.post("/api/jobs", spec(), env=REMOTE)
         self.assertEqual(r.status_code, 403)
-        self.assertEqual(r.get_json()["error"], "jobs can only be filed from this machine")
+        self.assertEqual(r.get_json()["error"], "jobs can only be filed from this machine or a trusted peer (PROMPTFORGE_TRUSTED_PEERS)")
         r = self.client.post("/api/jobs", json=spec(), environ_overrides=LOCAL, headers={"X-Forwarded-For": "100.64.0.1"})
         self.assertEqual(r.status_code, 403)
         for header in ("Forwarded", "X-Real-IP"):
@@ -217,6 +217,57 @@ class EstimateEditWindowTest(RoutesBase):
     def test_window_and_estimate_reads_are_open_to_a_remote_address(self):
         for path in ("/api/jobs/window", "/api/jobs/estimate"):
             self.assertEqual(self.client.get(path, environ_overrides=REMOTE).status_code, 200, path)
+
+PEER = {"REMOTE_ADDR": "100.96.112.78", "HTTP_HOST": "wok:7430"}
+
+
+class TrustedPeerTest(RoutesBase):
+    """The owner's other machine (PROMPTFORGE_TRUSTED_PEERS) may file, change and start work, sent directly; nothing else gains write access."""
+
+    def setUp(self):
+        super().setUp()
+        self._old = os.environ.get("PROMPTFORGE_TRUSTED_PEERS")
+        os.environ["PROMPTFORGE_TRUSTED_PEERS"] = "100.96.112.78, 192.168.40.83"
+        self.addCleanup(self._restore)
+
+    def _restore(self):
+        if self._old is None:
+            os.environ.pop("PROMPTFORGE_TRUSTED_PEERS", None)
+        else:
+            os.environ["PROMPTFORGE_TRUSTED_PEERS"] = self._old
+
+    def test_a_trusted_peer_can_file_and_hold_and_release(self):
+        r = self.post("/api/jobs", spec(), env=PEER)
+        self.assertEqual(r.status_code, 201, r.get_data(as_text=True))
+        jid = r.get_json()["job"]["id"]
+        self.assertEqual(self.post("/api/jobs/%s/hold" % jid, env=PEER).status_code, 200)
+        self.assertEqual(self.post("/api/jobs/%s/release" % jid, env=PEER).status_code, 200)
+
+    def test_a_trusted_peer_can_set_the_window(self):
+        r = self.post("/api/jobs/window", {"start": future(1), "end": future(2)}, env=PEER)
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+
+    def test_an_address_not_in_the_list_is_still_refused(self):
+        env = {"REMOTE_ADDR": "100.64.0.9", "HTTP_HOST": "wok:7430"}
+        self.assertEqual(self.post("/api/jobs", spec(), env=env).status_code, 403)
+
+    def test_a_trusted_peer_behind_a_proxy_is_refused(self):
+        for header in ("X-Forwarded-For", "Forwarded", "X-Real-IP"):
+            r = self.post("/api/jobs", spec(), env=PEER, headers={header: "1.2.3.4"})
+            self.assertEqual(r.status_code, 403, header)
+
+    def test_a_page_from_another_origin_on_the_peer_is_refused(self):
+        r = self.post("/api/jobs", spec(), env=PEER, headers={"Origin": "http://evil.example"})
+        self.assertEqual(r.status_code, 403)
+
+    def test_the_peers_own_page_for_this_service_is_accepted(self):
+        r = self.post("/api/jobs", spec(), env=PEER, headers={"Origin": "http://wok:7430"})
+        self.assertEqual(r.status_code, 201, r.get_data(as_text=True))
+
+    def test_no_peers_configured_means_no_remote_writes(self):
+        os.environ.pop("PROMPTFORGE_TRUSTED_PEERS", None)
+        self.assertEqual(self.post("/api/jobs", spec(), env=PEER).status_code, 403)
+
 
 
 if __name__ == "__main__":
