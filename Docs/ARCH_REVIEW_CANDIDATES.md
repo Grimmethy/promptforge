@@ -311,3 +311,31 @@ Either have `assemble()` call `themes.resolve()` internally to handle resolution
 Makes the resolution responsibility explicit, prevents silent failures when theme names aren't resolved, and reduces coupling between callers and theme resolution logic.
 
 NOTE: The independent review found no issues with the original draft — all four flagged leads were verified against the actual code and concluded "NO ISSUES FOUND," so the draft was reproduced unchanged.
+
+### AC-24 · Unclear public/private API boundary in `data.py`
+Strength: Strong
+Files: server/core/assemble.py, server/core/data.py
+
+Problem:
+`assemble.py` calls `data.normalize_kw()`, `data.apply_weight()`, `data.dedupe_across()`, and `data.fill_outfit()` without any indication of whether these are stable public functions or internal helpers. There's no documented boundary between what's part of `data.py`'s public API versus internal implementation details, making it difficult to refactor or replace the data layer without breaking `assemble.py`.
+
+Solution:
+Define a clear public API in `data.py` with documented functions that `assemble.py` should use. Any internal helpers needed only by `assemble.py` should either be moved into `assemble.py` or explicitly marked as part of the public surface with stability guarantees.
+
+Benefits:
+Clear separation of concerns between data loading and prompt assembly, easier to test `assemble.py` in isolation, reduced risk of breaking changes when refactoring the data layer, and an explicit and intentional dependency graph.
+
+### AC-25 · Missing locality in `secondbrain.py` — file I/O mixed with parsing logic
+Strength: Moderate
+Files: server/core/secondbrain.py
+
+Problem:
+`secondbrain.py` mixes file system operations (checking directory existence, globbing, reading files) with content parsing logic (stripping frontmatter, extracting keywords). The `get_character()` function does both: it checks if the file exists, reads it, parses the body, and returns a spec. This makes it difficult to test the parsing logic without mocking file system operations, and vice versa. The `_body_to_base()` function is pure and could be tested independently, but it's tightly coupled to the file I/O in `get_character()`.
+
+Solution:
+Split `get_character()` into two layers: a file I/O layer that handles directory checks, file reading, and returns raw text, and a parsing layer that takes the raw text and extracts the character spec. This separation would make both layers independently testable and allow the parsing logic to be reused for other sources.
+
+Benefits:
+Easier unit testing of parsing logic without file system mocks, reusable parsing for different character sources, clearer separation between I/O and business logic, and easier addition of new character sources such as YAML or JSON without duplicating parsing code.
+
+NOTE: AC-13 was removed because the critique correctly identified that `character_segment` and `roll` follow quite different code paths with minimal overlap (only `data.normalize_kw()`), making the "duplicated logic" claim an overstatement.
