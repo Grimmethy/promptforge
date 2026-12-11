@@ -205,3 +205,18 @@ Benefits:
 Eliminates the architectural split between secondbrain and preset character resolution. Future changes to character processing only need to happen in one place. The secondbrain integration becomes a transparent data source rather than a special case.
 
 ---
+
+### AC-14 · Missing error handling for missing data files in `data` module
+Strength: Medium
+Files: server/core/data.py, server/core/assemble.py, server/core/randomizer.py
+
+Problem:
+Multiple modules (`assemble.py`, `randomizer.py`) call into `data` module functions like `data.get_entry()`, `data.load_traits()`, `data.load_outfit_pools()`, `data._load_yaml()` without any error handling for missing or malformed data files. If a YAML file is missing, malformed, or has an unexpected structure, these calls will raise exceptions that propagate up to the caller. There's no graceful degradation or error reporting mechanism. The `assemble.py` module has a comment noting "Unknown ids (a ladder edited since the shot was saved) apply nothing rather than failing the shot" for conditions, but this defensive pattern isn't applied consistently across other data lookups.
+
+Solution:
+Add error handling in the `data` module's public functions to gracefully handle missing files, malformed YAML, or unexpected structures. Return sensible defaults or empty results rather than raising exceptions. Document the error handling behavior.
+
+Benefits:
+Prevents crashes when data files are missing or malformed. Provides better error reporting and debugging information. Makes the system more resilient to configuration changes or incomplete data setups.
+
+---
