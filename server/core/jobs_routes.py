@@ -2,7 +2,9 @@
 (PROMPTFORGE_JOBS_DIR) is read at call time. Reads are open to anyone who can reach the service; every write must come from this machine or the owner's other machine through the tailnet gateway.
 """
 import datetime
+import json
 import os
+import time
 
 from flask import jsonify, request
 
@@ -23,6 +25,18 @@ def _counts(records):
         if r.get("state") in out:
             out[r["state"]] += 1
     return out
+
+
+def _note_comfy_start(root, seconds):
+    """Leave the ComfyUI start time for the run about to be spawned (it records it); the path, or None when it cannot be written."""
+    path = os.path.join(root, ".runner", "comfy-start.json")
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump({"seconds": round(seconds, 3)}, fh)
+    except OSError:
+        return None
+    return path
 
 
 def register(app, store_factory=None, spawn=None, kill=None):
@@ -146,9 +160,12 @@ def register(app, store_factory=None, spawn=None, kill=None):
         if body is not None and not isinstance(body, dict):
             return jsonify({"error": "the body must be a JSON object"}), 400
         # Gate on ComfyUI readiness: if it's down, try to start it once.
+        note = None
         if not comfy_proc.comfy_up():
             try:
+                asked = time.time()
                 comfy_proc.ensure_comfyui_ready()
+                note = _note_comfy_start(make().root, time.time() - asked)
             except comfy_proc.ComfyUnavailable as exc:
                 reason = exc.reason or str(exc)
                 return jsonify({"error": "ComfyUI is down and could not be started: %s" % reason,
@@ -156,6 +173,8 @@ def register(app, store_factory=None, spawn=None, kill=None):
         try:
             return jsonify(job_run.start(make(), (body or {}).get("hours"), spawn=spawn)), 202
         except job_run.RunError as exc:
+            if note:
+                os.unlink(note)                       # no run started, so nothing will read it
             return jsonify({"error": str(exc)}), exc.status
 
     @app.route("/api/jobs/run/stop", methods=["POST"])

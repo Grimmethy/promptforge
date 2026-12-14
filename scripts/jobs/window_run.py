@@ -19,7 +19,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "server"))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-from core import jobs  # noqa: E402
+from core import jobs, run_log  # noqa: E402
 
 DEFAULT_HOURS = 2
 MIN_HOURS, MAX_HOURS = 0.25, 12
@@ -80,6 +80,18 @@ def http_json(method, url, body=None, timeout=30):
         return 0, {"error": str(getattr(exc, "reason", exc))}
 
 
+def _take_comfy_start(run_dir):
+    """The seconds the run route spent starting ComfyUI before this process existed, once; None when it did not have to."""
+    path = os.path.join(run_dir, "comfy-start.json")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            seconds = float(json.load(fh)["seconds"])
+        os.unlink(path)
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return seconds
+
+
 def supervise(store, hours, *, post=None, get=None, run_fn=None, sleep=time.sleep, now=time.time, out=print, am_url=None):
     if isinstance(hours, bool) or not isinstance(hours, (int, float)) or not MIN_HOURS <= hours <= MAX_HOURS:
         out("error: hours must be from %s to %s" % (MIN_HOURS, MAX_HOURS))
@@ -87,9 +99,10 @@ def supervise(store, hours, *, post=None, get=None, run_fn=None, sleep=time.slee
     am = (am_url or os.environ.get("AGENT_MANAGER_URL") or "http://localhost:7420").rstrip("/")
     post = post or (lambda path, body: http_json("POST", am + path, body))
     get = get or (lambda path: http_json("GET", am + path))
+    log = run_log.RunLog(store.root, now=now, out=out)
     if run_fn is None:
         from scripts.jobs import destinations, runner
-        run_fn = lambda **kw: runner.run(store, runner.JobPF(), deliver=destinations.make_deliver(), out=out, **kw)  # noqa: E731
+        run_fn = lambda **kw: runner.run(store, runner.JobPF(), deliver=destinations.make_deliver(), out=out, run_log=log, now=now, **kw)  # noqa: E731
     p = paths(store)
     prev = read_state(store)
     if prev and prev.get("phase") not in ("done", "refused", "forge-failed") and pid_alive(prev.get("pid")) and prev.get("pid") != os.getpid():
@@ -109,12 +122,18 @@ def supervise(store, hours, *, post=None, get=None, run_fn=None, sleep=time.slee
         os.unlink(p["stop"])
     except OSError:
         pass
+    log.event("run_start", hours=hours)
+    comfy = _take_comfy_start(p["dir"])
+    if comfy is not None:
+        log.event("comfy_start", seconds=comfy)
     phase("forge-on")
+    asked = now()
     code, body = post("/api/pipeline/forge-mode", {"on": True, "vm": "keep"})
     if code != 202:
         reasons = body.get("reasons") or [body.get("error") or "the dashboard answered %s" % code]
         out("Forge mode refused: %s" % "; ".join(reasons))
         phase("refused", reasons=reasons, exit_code=4)         # nothing was changed, so nothing is switched off
+        log.event("run_end", exit_code=4)
         return 4
     entered = False
     try:
@@ -129,6 +148,7 @@ def supervise(store, hours, *, post=None, get=None, run_fn=None, sleep=time.slee
             out("Forge mode did not finish switching on within %d seconds" % ENTER_WAIT)
             phase("forge-failed", reasons=["Forge mode did not finish switching on in time"], exit_code=5)
             return 5
+        log.event("forge_on", seconds=round(now() - asked, 3))
         phase("rendering")
         run_reasons = []
         rc = run_fn(until=until, stop_file=p["stop"], reasons=run_reasons)
@@ -140,6 +160,7 @@ def supervise(store, hours, *, post=None, get=None, run_fn=None, sleep=time.slee
         raise
     finally:
         phase("leaving")
+        leaving = now()
         try:
             post("/api/pipeline/forge-mode", {"on": False})
             deadline = now() + LEAVE_WAIT
@@ -154,6 +175,10 @@ def supervise(store, hours, *, post=None, get=None, run_fn=None, sleep=time.slee
             os.unlink(p["stop"])
         except OSError:
             pass
+        log.event("forge_off", seconds=round(now() - leaving, 3))
+        log.event("run_end", exit_code=state.get("exit_code"))
+        for line in run_log.lines(run_log.summarize(run_log.read(log.path))):
+            out(line)
         phase("done")
 
 

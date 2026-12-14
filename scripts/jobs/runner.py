@@ -14,6 +14,7 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "server"))
 from core import job_plan  # noqa: E402
+from core import run_log as run_log_mod  # noqa: E402
 
 from scripts.slot_fill import headroom  # noqa: E402
 from scripts.slot_fill.engine import good_image  # noqa: E402
@@ -121,7 +122,8 @@ def _parse_until(until):
 
 
 def run(store, pf, *, limit=0, requester=None, priority=None, dry_run=False, owner="job-queue", deliver=None, timings_path=None, sleep=time.sleep,
-        now=time.time, wait=headroom.wait, out=print, until=None, stop_file=None, reasons=None):
+        now=time.time, wait=headroom.wait, out=print, until=None, stop_file=None, reasons=None,
+        run_log=None):
     try:
         until_ts = _parse_until(until)
     except (ValueError, TypeError):
@@ -148,6 +150,7 @@ def run(store, pf, *, limit=0, requester=None, priority=None, dry_run=False, own
     with open(pidfile, "w", encoding="utf-8") as fh:
         fh.write("%d\n" % os.getpid())
     st = {"pictures": 0, "jobs_done": 0, "jobs_failed": 0, "current": None}
+    run_log = run_log or run_log_mod.RunLog(store.root, now=now, out=out)
     code, acquired = 0, False
 
     def beat():
@@ -158,8 +161,10 @@ def run(store, pf, *, limit=0, requester=None, priority=None, dry_run=False, own
         for rec in store.list(state="running"):             # no live runner owns these: an earlier run was interrupted
             store.set_state(rec["id"], "queued")
         try:
+            t0 = now()
             pf.gpu_acquire(owner)
             acquired = True
+            run_log.event("gpu_acquire", seconds=round(now() - t0, 3))
         except Exception as exc:  # noqa: BLE001
             reason = str(exc)[:300] or exc.__class__.__name__
             out("could not take the GPU session: %s" % reason)
@@ -192,7 +197,7 @@ def run(store, pf, *, limit=0, requester=None, priority=None, dry_run=False, own
                 code = 2
                 break
             last_requester = job["requester"]
-            outcome = _run_job(store, pf, job, available, st, owner, deliver, timings_path, now, out, beat, halt)
+            outcome = _run_job(store, pf, job, available, st, owner, deliver, timings_path, now, out, beat, halt, run_log)
             if outcome == "stopped":
                 out(halt() or "window ended: stopping")
                 break
@@ -219,7 +224,9 @@ def run(store, pf, *, limit=0, requester=None, priority=None, dry_run=False, own
     finally:
         if acquired:
             try:
+                t0 = now()
                 pf.gpu_release()
+                run_log.event("gpu_release", seconds=round(now() - t0, 3))
             except Exception as exc:  # noqa: BLE001
                 out("could not release the GPU session: %s" % exc)
         try:
@@ -233,7 +240,7 @@ def run(store, pf, *, limit=0, requester=None, priority=None, dry_run=False, own
             pass
 
 
-def _run_job(store, pf, job, available, st, owner, deliver, timings_path, now, out, beat, halt=None):
+def _run_job(store, pf, job, available, st, owner, deliver, timings_path, now, out, beat, halt=None, run_log=None):
     """Render one job. Returns 'done', 'failed', 'blocked' or 'stopped' (the window ended between pictures; the job is back in 'queued' with its results)."""
     if available and job["model"] not in available:
         store.set_state(job["id"], "blocked", {"error": "model %s is not installed in ComfyUI" % job["model"]})
@@ -252,6 +259,13 @@ def _run_job(store, pf, job, available, st, owner, deliver, timings_path, now, o
         t0 = now()
         gen, err = _render(pf, _spec_for(rec, seed), owner)
         secs = now() - t0
+        if run_log is not None:
+            current = run_log_mod.settings_of(rec)
+            run_log.event("picture", job=rec["id"], requester=rec.get("requester"), seed=seed, model=rec["model"], loras=rec.get("loras") or [],
+                          width=rec["width"], height=rec["height"], steps=rec["steps"], seconds=round(secs, 3), ok=gen is not None,
+                          swap=run_log_mod.swap_kind(st.get("loaded"), current))
+            if gen is not None:
+                st["loaded"] = current
         if gen is None:
             results.append({"seed": seed, "status": "error", "error": (err or "")[:200]})
             store.set_state(rec["id"], "running", {"results": results})
