@@ -18,7 +18,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "server"))
-from core import job_plan, jobs  # noqa: E402
+from core import job_plan, jobs, run_log  # noqa: E402
 
 from . import destinations, runner  # noqa: E402
 
@@ -60,6 +60,8 @@ def build_parser():
     wsub.add_parser("disarm")
     es = sub.add_parser("estimate", help="how long the queued jobs will take")
     es.add_argument("--requester")
+    tm = sub.add_parser("times", help="setup, teardown, swap and per-picture times of a render run")
+    tm.add_argument("run_id", nargs="?", help="default: the latest run")
     for name in ("show", "results", "hold", "release", "remove"):
         p = sub.add_parser(name)
         p.add_argument("id")
@@ -91,6 +93,15 @@ def main(argv=None, store=None, out=print, err=None, stdin=None, run_fn=None):
         elif args.command == "run":
             return (run_fn or runner.run)(store, runner.JobPF(), limit=args.limit, requester=args.requester, priority=args.priority, dry_run=args.dry_run, out=out,
                                             deliver=destinations.make_deliver(), until=args.until)
+        elif args.command == "times":
+            path = os.path.join(run_log.runs_dir(store.root), args.run_id + ".jsonl") if args.run_id else run_log.latest_path(store.root)
+            rows = run_log.read(path) if path else []
+            if not rows:
+                out("no run record")
+                return 1
+            out("run %s" % os.path.basename(path)[:-len(".jsonl")])
+            for line in run_log.lines(run_log.summarize(rows)):
+                out(line)
         elif args.command == "estimate":
             queued = store.list(state="queued", requester=args.requester)
             if not queued:
