@@ -239,7 +239,7 @@ class LorasListTest(Base):
     def test_every_row_carries_its_licence_verdict(self):
         shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "loras.json"), self.reg)       # the seed registry
         rows = self.c.get("/api/loras").get_json()["loras"]
-        self.assertEqual(len(rows), 3)
+        self.assertGreaterEqual(len(rows), 3)   # the seed registry grows as LoRAs are imported
         for row in rows:
             self.assertIn(row["licence"]["commercial_use"], licenses.VALUES)
 
