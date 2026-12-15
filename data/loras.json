@@ -3,7 +3,9 @@
   "checkpoints": {
     "novaFurryXL_ilV140.safetensors": "illustrious",
     "WAI-Nsfw-Illustrious-17.safetensors": "illustrious",
-    "divingIllustrious_nijiMutedColorVAE.safetensors": "illustrious"
+    "divingIllustrious_nijiMutedColorVAE.safetensors": "illustrious",
+    "NovaFlatILV9.safetensors": "illustrious",
+    "T-shirt_Design.safetensors": "sdxl"
   },
   "loras": [
     {
@@ -52,6 +54,59 @@
       "clip_skip": null,
       "source_url": null,
       "notes": "Trained on anima-preview. Needs the Anima checkpoint, text encoder and VAE; not usable on Illustrious. Its base model is non-commercial."
+    },
+    {
+      "id": "shortstack_illustrious",
+      "default_weight": 0.8,
+      "clip_skip": null,
+      "name": "Shortstack - Illustrious",
+      "file": "Shortstack-000004.safetensors",
+      "base": "illustrious",
+      "triggers": [
+        "Shortstack"
+      ],
+      "source_url": "https://civitai.com/models/922648",
+      "notes": "Imported 2026-11-11 from civitai."
+    },
+    {
+      "id": "shortstack_concept_ilustrious_il_st",
+      "default_weight": 0.8,
+      "clip_skip": null,
+      "name": "ShortStack-Concept-Ilustrious - IL-ST",
+      "file": "ShortStack-Concept-Ilustrious.safetensors",
+      "base": "illustrious",
+      "triggers": [
+        "ShortStack",
+        "Large_Hips"
+      ],
+      "source_url": "https://civitai.com/models/1564160",
+      "notes": "Imported 2026-11-11 from civitai."
+    },
+    {
+      "id": "shortstack_style_v1",
+      "default_weight": 0.8,
+      "clip_skip": null,
+      "name": "Shortstack_style - V1",
+      "file": "Shortstack_style-000002.safetensors",
+      "base": "illustrious",
+      "triggers": [
+        "Shortstack_sty"
+      ],
+      "source_url": "https://civitai.com/models/2085746",
+      "notes": "Imported 2026-11-11 from civitai."
+    },
+    {
+      "id": "shortstacks_v1",
+      "default_weight": 0.8,
+      "clip_skip": null,
+      "name": "Shortstacks - v1",
+      "file": "shortstack_epoch10.safetensors",
+      "base": "noobai",
+      "triggers": [
+        "Shortstack"
+      ],
+      "source_url": "https://civitai.com/models/1715377",
+      "notes": "Imported 2026-11-11 from civitai."
     }
   ]
 }

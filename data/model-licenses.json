@@ -41,5 +41,47 @@
     "commercial_use": "conditional",
     "note": "Weights are reported Apache-2.0; the wording on who owns outputs is not confirmed.",
     "checked": "2026-11-09"
+  },
+  "Shortstack-000004.safetensors": {
+    "source_url": "https://civitai.com/models/922648",
+    "licence": "Civitai creator permissions: RentCivit, Rent",
+    "commercial_use": "no",
+    "note": "Imported by the model importer; flags are the uploader's, not legal advice.",
+    "checked": "2026-11-11"
+  },
+  "ShortStack-Concept-Ilustrious.safetensors": {
+    "source_url": "https://civitai.com/models/1564160",
+    "licence": "Civitai creator permissions: Image, RentCivit, Rent, Sell, SellMerge",
+    "commercial_use": "conditional",
+    "note": "Imported by the model importer; flags are the uploader's, not legal advice.",
+    "checked": "2026-11-11"
+  },
+  "Shortstack_style-000002.safetensors": {
+    "source_url": "https://civitai.com/models/2085746",
+    "licence": "Civitai creator permissions: Image, RentCivit, Rent, Sell, SellMerge",
+    "commercial_use": "conditional",
+    "note": "Imported by the model importer; flags are the uploader's, not legal advice.",
+    "checked": "2026-11-11"
+  },
+  "shortstack_epoch10.safetensors": {
+    "source_url": "https://civitai.com/models/1715377",
+    "licence": "Civitai creator permissions: RentCivit, Rent",
+    "commercial_use": "no",
+    "note": "Imported by the model importer; flags are the uploader's, not legal advice.",
+    "checked": "2026-11-11"
+  },
+  "NovaFlatILV9.safetensors": {
+    "source_url": "https://civitai.com/models/1240874",
+    "licence": "Civitai creator permissions: RentCivit, Image, Rent",
+    "commercial_use": "conditional",
+    "note": "Imported by the model importer; flags are the uploader's, not legal advice.",
+    "checked": "2026-11-13"
+  },
+  "T-shirt_Design.safetensors": {
+    "source_url": "https://civitai.com/models/443909",
+    "licence": "Civitai creator permissions: Image, RentCivit, Rent, Sell, SellMerge",
+    "commercial_use": "conditional",
+    "note": "Imported by the model importer; flags are the uploader's, not legal advice.",
+    "checked": "2026-11-13"
   }
 }
