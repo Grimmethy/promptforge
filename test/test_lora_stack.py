@@ -29,7 +29,7 @@ class RegistryTest(unittest.TestCase):
         reg = loras.load_registry()
         ids = [e["id"] for e in reg["loras"]]
         self.assertEqual(len(ids), len(set(ids)))
-        self.assertEqual(set(ids), {"ssb_il", "exaggerated_pose", "huffslove_anima"})
+        self.assertTrue({"ssb_il", "exaggerated_pose", "huffslove_anima"} <= set(ids))   # imported LoRAs add more
         for e in reg["loras"]:
             self.assertTrue(e["file"].endswith(".safetensors"))
             self.assertIn(e["base"], BASES)
