@@ -1,0 +1,27 @@
+# promptforge: tests/
+
+<!-- wiki-index:start -->
+Back to the [[doc/index/promptforge|repo map]].
+
+## test
+
+- `tests/test_app_js_comfy_start.py` -- A Python unittest file verifying that web/app.js contains references to a start failure reason, log tail, and pipeline GPU guard.
+- `tests/test_batch_comfy_down.py` -- Tests POST /api/jobs/run behavior when ComfyUI is down, patched, and already up.
+- `tests/test_cf_cache.py` -- A Python test file containing unit tests for the mtime-based index cache in cf_characters.py.
+- `tests/test_comfy_proc_start.py` -- Tests for ComfyUI start bookkeeping including started-at tracking, failure details, and backward compatibility.
+- `tests/test_evict_ollama.py` -- A Python test file that verifies the evict_ollama_models function sends concurrent unload requests to Ollama.
+- `tests/test_foreign_lease.py` -- Tests that PromptForge refuses fresh foreign GPU leases, takes over stale ones, and parses ISO timestamps.
+- `tests/test_gpu_claim.py` -- Tests for GPU claim logic including eviction, lease management, host RAM checks, and ComfyUI readiness.
+- `tests/test_gpu_client.py` -- A Python test file defining a fake HTTP broker and unit tests for a GPU client module.
+- `tests/test_gpu_session.py` -- The file contains Python unit tests for a GPU session module with mocked dependencies and test classes for begin operations.
+- `tests/test_gpu_wiring.py` -- The file contains Python unit tests for GPU session selection logic in comfy.py and GPU API routes.
+- `tests/test_krea2_defaults.py` -- Tests verify Krea 2 sampler defaults and SDXL unaffected behavior in resolve_job.
+- `tests/test_krea2_loras.py` -- A Python unittest file testing Krea 2 LoRA validation, trigger prefixing, and prompt building functions.
+- `tests/test_lease_endpoints.py` -- A Python unittest file testing Forge lease endpoint scoping behavior with Ollama URLs.
+- `tests/test_link_targets_api.py` -- Stub-server tests for link_targets.assign failure paths using stdlib only.
+- `tests/test_protocol_pointer.py` -- A Python unittest file verifying that a markdown document points to a broker repository and names specific client variables.
+- `tests/test_repair.py` -- It defines six unittest test methods for the repair module's work_size, prepare, finish, and build_repair_graph functions.
+- `tests/test_runner_models_failure.py` -- Tests verifying that runner logs pf.models() failures, returns 1, and continues normally on success.
+- `tests/test_steps_bound.py` -- Tests check_steps, resolve_job, and routes for the steps parameter bounded to 1..60.
+- `tests/test_styles.py` -- A Python unittest file that loads data/styles.yaml and asserts the flat vector sticker entry contains no negation words.
+<!-- wiki-index:end -->
