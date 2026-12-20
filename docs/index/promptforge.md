@@ -1,6 +1,10 @@
 # promptforge: repo map
 
 <!-- wiki-index:start -->
+## Written about this repo
+
+- [[doc/agents/codebase-map]]
+
 ## Areas
 
 - [[doc/index/promptforge-root|./]] -- 7 files
@@ -11,6 +15,7 @@
 - [[doc/index/promptforge-data-cn-positions-keypoints|data/cn_positions/keypoints/]] -- 7 files
 - [[doc/index/promptforge-data-randomizer|data/randomizer/]] -- 2 files
 - [[doc/index/promptforge-data-slot-banks|data/slot-banks/]] -- 3 files
+- [[doc/index/promptforge-docs-agents|docs/agents/]] -- 1 file
 - [[doc/index/promptforge-gallery|gallery/]] -- 1 file
 - [[doc/index/promptforge-scripts|scripts/]] -- 4 files
 - [[doc/index/promptforge-scripts-jobs|scripts/jobs/]] -- 8 files
