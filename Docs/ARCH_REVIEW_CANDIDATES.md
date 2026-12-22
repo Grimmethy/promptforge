@@ -205,3 +205,137 @@ Benefits:
 Eliminates the architectural split between secondbrain and preset character resolution. Future changes to character processing only need to happen in one place. The secondbrain integration becomes a transparent data source rather than a special case.
 
 ---
+
+### AC-14 · Missing error handling for missing data files in `data` module
+Strength: Medium
+Files: server/core/data.py, server/core/assemble.py, server/core/randomizer.py
+
+Problem:
+Multiple modules (`assemble.py`, `randomizer.py`) call into `data` module functions like `data.get_entry()`, `data.load_traits()`, `data.load_outfit_pools()`, `data._load_yaml()` without any error handling for missing or malformed data files. If a YAML file is missing, malformed, or has an unexpected structure, these calls will raise exceptions that propagate up to the caller. There's no graceful degradation or error reporting mechanism. The `assemble.py` module has a comment noting "Unknown ids (a ladder edited since the shot was saved) apply nothing rather than failing the shot" for conditions, but this defensive pattern isn't applied consistently across other data lookups.
+
+Solution:
+Add error handling in the `data` module's public functions to gracefully handle missing files, malformed YAML, or unexpected structures. Return sensible defaults or empty results rather than raising exceptions. Document the error handling behavior.
+
+Benefits:
+Prevents crashes when data files are missing or malformed. Provides better error reporting and debugging information. Makes the system more resilient to configuration changes or incomplete data setups.
+
+---
+
+### AC-15 · Inconsistent handling of empty/missing character data in `character_segment`
+Strength: Medium
+Files: server/core/assemble.py
+
+Problem:
+The `character_segment()` function has early return logic for disabled characters (`if not ch or ch.get("enabled") is False: return "", ""`), but doesn't handle the case where a preset character's `base` field is empty or missing. When `doc.get("base", "")` returns an empty string, `data.normalize_kw("", ...)` is called, which may produce unexpected results. Similarly, if `doc.get("negative_add", "")` is empty, it's still included in the negative segment. The function doesn't validate that required fields exist or have meaningful content before processing.
+
+Solution:
+Add validation for required character fields after loading from preset or secondbrain. Skip or warn when base content is missing. Ensure empty strings don't create empty segments in the final output.
+
+Benefits:
+Prevents silent generation of empty or malformed character segments. Makes missing data more visible during development. Ensures consistent behavior whether characters come from presets, secondbrain, or custom sources.
+
+NOTE: AC-11 critique flag was applied: corrected the misattribution of the defensive pattern comment from `themes.py` to `assemble.py` where it actually appears in the `_condition()` function's docstring.
+
+### AC-16 · `character_segment` silently swallows invalid conditions
+Strength: Strong
+
+**Status: REMOVED**
+
+The critique correctly identifies that this is by design. The docstring in `character_segment` explicitly states: "Unknown ids (a ladder edited since the shot was saved) apply nothing rather than failing the shot." This is a deliberate feature, not a bug. The silent failure mode is intentional to handle cases where ladders are edited after shots are saved.
+
+### AC-17 · `roll` has inconsistent RNG seeding for outfit_style
+Strength: Strong
+
+**Status: REMOVED**
+
+The critique correctly identifies that this is a feature request, not a bug. The function signature does not include a `vary_outfit` parameter, so there is no inconsistency to fix. Adding such a parameter would be an enhancement, not a defect correction.
+
+### AC-18 · `get_character` in secondbrain.py has path traversal vulnerability
+Strength: Strong
+
+**Status: REMOVED**
+
+The critique correctly identifies that this claim is factually incorrect. The sanitization removes slashes, preventing path traversal. The example `"../../etc/passwd"` becomes `"..etcpasswd"` after sanitization, which would just look for a non-existent file in CHAR_DIR, not traverse paths.
+
+---
+
+**NOTE:** All three ACs were removed because the critique correctly identified they do not represent real bugs — AC-1 is by design, AC-2 is a feature request, and AC-3 is factually incorrect.
+
+### AC-21 · Secondbrain character resolution bypasses unified path
+Strength: Strong
+
+**Strength:** Strong
+**Files:** `server/core/secondbrain.py`, `server/core/assemble.py`
+
+**Problem:**
+`secondbrain.get_character()` returns a dict with keys like `"name"` and `"base"`, but `assemble.character_segment()` expects a character dict with keys `"source"`, `"name"`, `"outfit"`, `"expression"`, `"weight"`, `"text"`, and `"condition"`. When `source == "secondbrain"`, the caller must manually construct a character dict with the resolved text field and pass it through the same `character_segment()` path as presets. This creates an architectural inconsistency: secondbrain characters are architecturally identical to custom characters, but they flow through a different resolution path that bypasses the unified `data.get_character()` interface.
+
+**Solution:**
+Refactor so that secondbrain characters go through the same `data.get_character()` path as presets, with a unified source resolution in `data` that handles both YAML and markdown sources. This eliminates the parallel code path and ensures both sources use the same resolution logic.
+
+**Benefits:**
+Eliminates the architectural split between secondbrain and preset character resolution, ensures future changes to character processing only need to happen in one place, and makes the secondbrain integration a transparent data source rather than a special case.
+
+---
+
+### AC-22 · themes.py resolve() docstring promises merging that isn't implemented
+Strength: Strong
+
+**Strength:** Strong
+**Files:** `server/core/themes.py`
+
+**Problem:**
+The `resolve()` function's docstring states it should return a theme with `negative_add` merged into the negative, but the implementation just calls `get_theme()` which returns the raw theme dict without any merging. This creates a documentation-code mismatch that could lead to bugs if callers rely on the documented behavior.
+
+**Solution:**
+Either implement the actual merging logic in `resolve()` as documented, update the docstring to reflect the current behavior (just returns the raw theme dict), or rename the function to avoid implying behavior that isn't implemented.
+
+**Benefits:**
+Eliminates confusion about what `resolve()` actually does, prevents potential bugs from callers expecting the documented behavior, and makes the API contract explicit and accurate.
+
+---
+
+### AC-23 · assemble.py expects pre-resolved scene_tags with unclear resolution responsibility
+Strength: Strong
+
+**Strength:** Strong
+**Files:** `server/core/assemble.py`, `server/core/themes.py`
+
+**Problem:**
+`assemble()` expects `scene_tags` to be already resolved, but `themes.resolve()` exists to do the resolution. The coupling between who resolves themes and who applies them is unclear from these files alone. If `assemble()` is called with unresolved theme names, the resolution step is silently skipped.
+
+**Solution:**
+Either have `assemble()` call `themes.resolve()` internally to handle resolution, document clearly that callers must pre-resolve `scene_tags`, or add validation to fail fast if `scene_tags` contains unresolved theme names.
+
+**Benefits:**
+Makes the resolution responsibility explicit, prevents silent failures when theme names aren't resolved, and reduces coupling between callers and theme resolution logic.
+
+NOTE: The independent review found no issues with the original draft — all four flagged leads were verified against the actual code and concluded "NO ISSUES FOUND," so the draft was reproduced unchanged.
+
+### AC-24 · Unclear public/private API boundary in `data.py`
+Strength: Strong
+Files: server/core/assemble.py, server/core/data.py
+
+Problem:
+`assemble.py` calls `data.normalize_kw()`, `data.apply_weight()`, `data.dedupe_across()`, and `data.fill_outfit()` without any indication of whether these are stable public functions or internal helpers. There's no documented boundary between what's part of `data.py`'s public API versus internal implementation details, making it difficult to refactor or replace the data layer without breaking `assemble.py`.
+
+Solution:
+Define a clear public API in `data.py` with documented functions that `assemble.py` should use. Any internal helpers needed only by `assemble.py` should either be moved into `assemble.py` or explicitly marked as part of the public surface with stability guarantees.
+
+Benefits:
+Clear separation of concerns between data loading and prompt assembly, easier to test `assemble.py` in isolation, reduced risk of breaking changes when refactoring the data layer, and an explicit and intentional dependency graph.
+
+### AC-25 · Missing locality in `secondbrain.py` — file I/O mixed with parsing logic
+Strength: Moderate
+Files: server/core/secondbrain.py
+
+Problem:
+`secondbrain.py` mixes file system operations (checking directory existence, globbing, reading files) with content parsing logic (stripping frontmatter, extracting keywords). The `get_character()` function does both: it checks if the file exists, reads it, parses the body, and returns a spec. This makes it difficult to test the parsing logic without mocking file system operations, and vice versa. The `_body_to_base()` function is pure and could be tested independently, but it's tightly coupled to the file I/O in `get_character()`.
+
+Solution:
+Split `get_character()` into two layers: a file I/O layer that handles directory checks, file reading, and returns raw text, and a parsing layer that takes the raw text and extracts the character spec. This separation would make both layers independently testable and allow the parsing logic to be reused for other sources.
+
+Benefits:
+Easier unit testing of parsing logic without file system mocks, reusable parsing for different character sources, clearer separation between I/O and business logic, and easier addition of new character sources such as YAML or JSON without duplicating parsing code.
+
+NOTE: AC-13 was removed because the critique correctly identified that `character_segment` and `roll` follow quite different code paths with minimal overlap (only `data.normalize_kw()`), making the "duplicated logic" claim an overstatement.
