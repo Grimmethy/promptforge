@@ -39,6 +39,9 @@ class ResolveTest(unittest.TestCase):
         self.assertEqual(G.resolve({"source": "c764743e.png"}, NAMES), [])
         self.assertEqual(G.resolve({}, NAMES), [])
 
+    def test_legacy_preset_name_not_in_names_map_falls_back_to_underscore_to_space(self):
+        self.assertEqual(G.resolve({"names": ["Legacy_Preset_Name"], "source": ""}, {}), [{"name": "Legacy Preset Name", "guessed": False}])
+
     def test_spaces_underscores_and_case_do_not_matter(self):
         self.assertEqual(G.norm("Lucky_the Pocket-Gnome"), G.norm("lucky THE pocket gnome"))
 
