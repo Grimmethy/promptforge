@@ -2,8 +2,10 @@
 import importlib.util
 import json
 import os
+import socket
 import tempfile
 import threading
+import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -23,6 +25,7 @@ class StubTarget:
     def __init__(self):
         self.replies = {}
         self.requests = []
+        self.delay = 0
         stub = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -47,6 +50,7 @@ class StubTarget:
             def do_POST(self):
                 self.rfile.read(int(self.headers.get('Content-Length') or 0))
                 stub.requests.append(('POST', self.path))
+                time.sleep(stub.delay)
                 slug = self.path.split('/')[3]
                 status, body = stub.replies.get(slug, (201, {'id': 'img-1', 'file': 'ada.png'}))
                 self._send(status, body)
@@ -140,6 +144,62 @@ class AssignFailurePaths(unittest.TestCase):
         results = self.assign(side, ['ada', 'bob'])
         self.assertEqual([r['status'] for r in results], [500, 409])
         self.assertEqual(self.read(side), before)
+
+
+class ConcurrentAssign(AssignFailurePaths):
+    def assign_role(self, sidecar, slug, role, base=None):
+        body = {'tag': 't', 'note': 'n', 'verdict': 'good', 'targets': [{'slug': slug, 'role': role}]}
+        return lt.assign(base or self.stub.base, 'gallery/ada.png', self.image, sidecar, body)
+
+    def run_both(self, calls):
+        out = [None] * len(calls)
+        def run(i, fn):
+            out[i] = fn()
+        threads = [threading.Thread(target=run, args=(i, fn)) for i, fn in enumerate(calls)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(30)
+        return out
+
+    def test_same_image_same_role_concurrent_one_post_one_link(self):
+        side = self.sidecar()
+        self.stub.delay = 0.3
+        out = self.run_both([lambda: self.assign_role(side, 'ada', 'face'), lambda: self.assign_role(side, 'ada', 'face')])
+        self.assertEqual(len(self.stub.posts()), 1)
+        self.assertEqual(len(lt.read_sidecar(side)['links']), 1)
+        self.assertTrue(all(r[0]['ok'] for r in out))
+
+    def test_same_image_different_roles_concurrent_keeps_both_links(self):
+        side = self.sidecar()
+        self.stub.delay = 0.3
+        real_read = lt.read_sidecar
+        def slow_read(path):
+            data = real_read(path)
+            time.sleep(0.3)
+            return data
+        lt.read_sidecar = slow_read
+        self.addCleanup(setattr, lt, 'read_sidecar', real_read)
+        self.run_both([lambda: self.assign_role(side, 'ada', 'face'), lambda: self.assign_role(side, 'ada', 'body')])
+        roles = sorted(l['role'] for l in lt.read_sidecar(side)['links'])
+        self.assertEqual(roles, ['body', 'face'])
+        self.assertEqual(len(self.stub.posts()), 2)
+
+    def test_unreachable_target_releases_lock_for_later_assign(self):
+        side = self.sidecar()
+        probe = socket.socket()
+        probe.bind(('127.0.0.1', 0))
+        dead = 'http://127.0.0.1:%d' % probe.getsockname()[1]
+        probe.close()
+        with self.assertRaises(lt.TargetUnreachable):
+            self.assign_role(side, 'ada', 'face', base=dead)
+        done = []
+        t = threading.Thread(target=lambda: done.append(self.assign_role(side, 'ada', 'face')))
+        t.start()
+        t.join(10)
+        self.assertFalse(t.is_alive(), 'later assign blocked: lock not released')
+        self.assertTrue(done[0][0]['ok'])
+        self.assertEqual(len(lt.read_sidecar(side)['links']), 1)
 
 
 if __name__ == '__main__':

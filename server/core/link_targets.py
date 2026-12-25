@@ -18,6 +18,7 @@ import json
 import os
 import re
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -151,7 +152,8 @@ def find_link(meta, forge, slug, role):
 
 
 def save_link(path, link):
-    """Add link to the sidecar's links (an existing forge+slug+role entry is updated in place, never duplicated); atomic write."""
+    """Add link to the sidecar's links (an existing forge+slug+role entry is updated in place, never duplicated); atomic write.
+    Callers must hold _lock_for(path) across their read of the sidecar and this call (assign does)."""
     meta = read_sidecar(path)
     links = [x for x in meta.get("links") or [] if isinstance(x, dict)]
     for i, x in enumerate(links):
@@ -172,7 +174,25 @@ def _fail(item, error, **extra):
     return {"slug": item["slug"], "role": item["role"], "ok": False, "error": error, **extra}
 
 
+_sidecar_locks = {}
+_sidecar_locks_guard = threading.Lock()
+
+
+def _lock_for(path):
+    """One lock per sidecar path, so two assigns to the same gallery image run one after the other."""
+    key = os.path.abspath(path)
+    with _sidecar_locks_guard:
+        return _sidecar_locks.setdefault(key, threading.Lock())
+
+
 def assign(base, rel, image_path, sidecar_path, body):
+    """Copy one gallery image to each requested {slug, role} on one target (see _assign_locked). Holds the sidecar's lock for the whole
+    read-check-POST-save, so a concurrent assign for the same image cannot read the old sidecar and drop a link."""
+    with _lock_for(sidecar_path):
+        return _assign_locked(base, rel, image_path, sidecar_path, body)
+
+
+def _assign_locked(base, rel, image_path, sidecar_path, body):
     """Copy one gallery image to each requested {slug, role} on one target. Returns one result per target, in order:
     {slug, role, ok, imageId?, file?, already?, error?, status?, entries?}. Raises TargetUnreachable only when the descriptor cannot be read
     (nothing was sent); a target that fails part-way is reported in its own result and the others carry on. The gallery file is not modified."""
