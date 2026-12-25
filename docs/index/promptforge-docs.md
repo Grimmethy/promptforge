@@ -5,7 +5,7 @@ Back to the [[doc/index/promptforge|repo map]].
 
 ## files
 
-- `Docs/ARCH_REVIEW_CANDIDATES.md` -- AC-1 through AC-4 document architecture review candidates with problems, solutions, and benefits.
+- `Docs/ARCH_REVIEW_CANDIDATES.md` -- AC-1 through AC-4 propose fixes for theme resolution leaks, duplicated branches, private loader access, and missing accessors.
 - `Docs/FUNCTION_LENGTH_CANDIDATES.md` -- The file lists two function decomposition candidates with strengths, file paths, code snippets, problems, solutions, and benefits.
 - `Docs/GPU_FAMILY_PROTOCOL.md` -- It describes a moved GPU protocol document, its location, and PromptForge's role as a client of the broker.
 - `Docs/KREA2.md` -- The file documents Krea 2 Turbo integration in PromptForge, including model files, job processing, and LoRA support.
