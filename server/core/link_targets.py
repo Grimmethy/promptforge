@@ -30,7 +30,15 @@ _NORM = re.compile(r"[^a-z0-9]+")
 
 
 class TargetUnreachable(Exception):
-    """The target did not answer (down, refused, timed out, or not JSON)."""
+    """The target did not answer (down, refused, timed out, or not JSON).
+
+    sent=True: the request was written before the failure, so the target may already hold the image.
+    status: the HTTP status when the target answered but the reply could not be read."""
+
+    def __init__(self, message, sent=False, status=None):
+        super().__init__(message)
+        self.sent = sent
+        self.status = status
 
 
 def norm(text):
@@ -50,16 +58,28 @@ def targets():
 
 def _open(req):
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
-            return r.status, json.loads(r.read().decode("utf-8") or "null")
+        r = urllib.request.urlopen(req, timeout=TIMEOUT)
     except urllib.error.HTTPError as e:
         try:
             body = json.loads(e.read().decode("utf-8") or "null")
-        except ValueError:
+        except (OSError, ValueError):
             body = None
         return e.code, body
-    except (urllib.error.URLError, OSError, ValueError) as e:
+    except urllib.error.URLError as e:
+        # refused, unresolvable or failed to connect: the request never left, so a retry cannot duplicate
         raise TargetUnreachable(str(getattr(e, "reason", e)))
+    except (OSError, ValueError) as e:
+        # written, then no reply in time
+        raise TargetUnreachable(str(e), sent=True)
+    with r:
+        try:
+            raw = r.read()
+        except (OSError, ValueError) as e:
+            raise TargetUnreachable(str(e), sent=True, status=r.status)
+    try:
+        return r.status, json.loads(raw.decode("utf-8") or "null")
+    except ValueError:
+        raise TargetUnreachable("answered %s with a body that is not JSON" % r.status, sent=True, status=r.status)
 
 
 def _get(url):
@@ -175,7 +195,7 @@ def _fail(item, error, **extra):
 def assign(base, rel, image_path, sidecar_path, body):
     """Copy one gallery image to each requested {slug, role} on one target. Returns one result per target, in order:
     {slug, role, ok, imageId?, file?, already?, error?, status?, entries?}. Raises TargetUnreachable only when the descriptor cannot be read
-    (nothing was sent); a target that fails part-way is reported in its own result and the others carry on. The gallery file is not modified."""
+    (nothing was sent). A target that refuses the connection is reported as unreachable and records nothing, so a retry sends again. A target that stops answering after the request was written has the copy recorded as a pending link (the result is unconfirmed), and later assigns for that slug and role are held until a person clears the pending link. Other failures are reported in their own result and the others carry on. The gallery file is not modified."""
     desc = descriptor(base)
     forge = desc.get("forge") or "target"
     meta = read_sidecar(sidecar_path)
@@ -190,6 +210,10 @@ def assign(base, rel, image_path, sidecar_path, body):
             results.append(_fail(item, "slug and role are required"))
             continue
         old = find_link(meta, forge, slug, role)
+        if old and old.get("pending"):
+            # an earlier POST got no answer, so the target may already hold that copy: send nothing until a person clears it
+            results.append({**item, "ok": False, "pending": True, "error": "an earlier copy was not confirmed; check the target before retrying"})
+            continue
         if old and not replace.get(slug):
             results.append({**item, "ok": True, "already": True, "imageId": old.get("imageId")})
             continue
@@ -197,11 +221,22 @@ def assign(base, rel, image_path, sidecar_path, body):
                   ("provenance", json.dumps(provenance)), ("source", json.dumps({"forge": "promptforge", "file": rel}))]
         if replace.get(slug):
             fields.append(("replace", str(replace[slug])))
+        label = desc.get("label") or forge
         try:
             status, got = post_image(base, desc, slug, image_path, fields)
         except TargetUnreachable as e:
-            results.append(_fail(item, "%s is not reachable: %s" % (desc.get("label") or forge, e), unreachable=True))
-            continue
+            if not e.sent:
+                results.append(_fail(item, "%s is not reachable: %s" % (label, e), unreachable=True))
+                continue
+            if e.status == 201:
+                status, got = 201, {}  # stored, but the reply was not JSON: the copy is real, so it is recorded below
+            else:
+                save_link(sidecar_path, {"forge": forge, "slug": slug, "name": str(item_name(body, slug)), "imageId": None, "role": role,
+                                         "tag": str(body.get("tag") or ""), "note": str(body.get("note") or ""), "verdict": verdict,
+                                         "ts": time.time(), "pending": True})
+                meta = read_sidecar(sidecar_path)
+                results.append(_fail(item, "%s did not confirm the copy (%s); the target may already hold it, so it was not retried" % (label, e), unreachable=True, unconfirmed=True))
+                continue
         got = got if isinstance(got, dict) else {}
         if status == 409:
             results.append(_fail(item, "role full", status=409, count=got.get("count"), entries=got.get("entries") or []))

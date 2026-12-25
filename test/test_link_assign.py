@@ -8,7 +8,9 @@ import os
 import sys
 import tempfile
 import threading
+import time
 import unittest
+import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from unittest import mock
 
@@ -28,6 +30,7 @@ ROWS = [{"slug": "Gobs", "name": "Gobs", "kind": "character", "group": "Goblin",
 
 class Stub(BaseHTTPRequestHandler):
     posts = []
+    mode = None  # "late": store, then answer after the client gave up; "text": 201 with a body that is not JSON
 
     def log_message(self, *a):
         pass
@@ -60,6 +63,17 @@ class Stub(BaseHTTPRequestHandler):
             return self.send(409, {"error": "role full", "role": form["role"].decode(), "count": 10, "entries": [{"id": "e1", "file": "pose-01.png"}]})
         if slug == "boom":
             return self.send(500, {"error": "disk on fire"})
+        if Stub.mode == "late":
+            time.sleep(1.0)  # the image is stored above; the answer comes too late for the client
+            try:
+                return self.send(201, {"id": "late", "file": "late.png"})
+            except OSError:
+                return None
+        if Stub.mode == "text":
+            self.send_response(201)
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            return self.wfile.write(b"ok")
         self.send(201, {"id": "%012x" % (len(Stub.posts)), "file": "%s-01.png" % form["role"].decode()})
 
 
@@ -214,6 +228,71 @@ class AssignRouteTest(AssignBase):
         self.assertEqual(self.snapshot(), before)  # no file in the gallery was created, changed or removed
         self.assertEqual(Stub.posts, [])
         self.assertIsNone(pf._safe_gallery_path("/etc/passwd"))  # an absolute relpath is refused by the guard itself
+
+
+class PostWithoutAnswerTest(AssignBase):
+    def setUp(self):
+        super().setUp()
+        patch_timeout = mock.patch.object(L, "TIMEOUT", 0.3)
+        patch_timeout.start()
+        self.addCleanup(patch_timeout.stop)
+        Stub.mode = None
+        self.addCleanup(setattr, Stub, "mode", None)
+
+    def run_assign(self):
+        return L.assign(self.url, self.rel, os.path.join(self.tmp.name, self.rel), self.side,
+                        {"targets": [{"slug": "Gobs", "role": "pose"}]})
+
+    def test_a_timeout_after_the_target_stored_the_image_is_held_not_resent(self):
+        Stub.mode = "late"
+        (first,) = self.run_assign()
+        time.sleep(1.2)  # let the stub finish its late reply before the next request
+        self.assertFalse(first["ok"])
+        self.assertTrue(first.get("unconfirmed"))
+        self.assertEqual(len(Stub.posts), 1)
+        (link,) = self.links()
+        self.assertTrue(link["pending"])
+        Stub.mode = None
+        (second,) = self.run_assign()
+        self.assertFalse(second["ok"])
+        self.assertTrue(second.get("pending"))
+        self.assertEqual(len(Stub.posts), 1)  # no second copy
+
+    def test_a_201_with_a_body_that_is_not_json_is_recorded_as_created(self):
+        Stub.mode = "text"
+        (first,) = self.run_assign()
+        self.assertTrue(first["ok"])
+        self.assertEqual(len(Stub.posts), 1)
+        (link,) = self.links()
+        self.assertNotIn("pending", link)
+        Stub.mode = None
+        (second,) = self.run_assign()
+        self.assertTrue(second["ok"])
+        self.assertTrue(second.get("already"))
+        self.assertEqual(len(Stub.posts), 1)
+
+    def test_a_refused_connection_is_not_recorded_so_a_retry_sends_again(self):
+        with self.assertRaises(L.TargetUnreachable) as cm:
+            L._open(urllib.request.Request("http://127.0.0.1:9/", data=b"x", method="POST"))
+        self.assertFalse(cm.exception.sent)
+        real = L.post_image
+        calls = []
+
+        def refuse_once(*a, **kw):
+            calls.append(1)
+            if len(calls) == 1:
+                raise L.TargetUnreachable("connection refused")
+            return real(*a, **kw)
+        with mock.patch.object(L, "post_image", refuse_once):
+            (first,) = self.run_assign()
+            (second,) = self.run_assign()
+        self.assertFalse(first["ok"])
+        self.assertTrue(first.get("unreachable"))
+        self.assertFalse(first.get("unconfirmed", False))
+        self.assertTrue(second["ok"])
+        self.assertEqual(len(Stub.posts), 1)
+        (link,) = self.links()
+        self.assertNotIn("pending", link)
 
 
 class TargetsAndBadgeTest(AssignBase):
