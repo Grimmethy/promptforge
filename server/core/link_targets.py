@@ -143,6 +143,28 @@ def read_sidecar(path):
     return meta if isinstance(meta, dict) else {}
 
 
+class SidecarCorrupt(Exception):
+    """A gallery sidecar exists but is not a JSON object, so writing over it would discard its contents."""
+
+    def __init__(self, path):
+        super().__init__(path)
+        self.path = path
+
+
+def read_sidecar_strict(path):
+    """The write-path reader: {} only when the sidecar is missing; SidecarCorrupt when it exists but does not hold a JSON object."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            meta = json.load(fh)
+    except FileNotFoundError:
+        return {}
+    except ValueError:
+        raise SidecarCorrupt(path)
+    if not isinstance(meta, dict):
+        raise SidecarCorrupt(path)
+    return meta
+
+
 def find_link(meta, forge, slug, role):
     for link in meta.get("links") or []:
         if isinstance(link, dict) and link.get("forge") == forge and link.get("slug") == slug and link.get("role") == role:
@@ -152,7 +174,7 @@ def find_link(meta, forge, slug, role):
 
 def save_link(path, link):
     """Add link to the sidecar's links (an existing forge+slug+role entry is updated in place, never duplicated); atomic write."""
-    meta = read_sidecar(path)
+    meta = read_sidecar_strict(path)
     links = [x for x in meta.get("links") or [] if isinstance(x, dict)]
     for i, x in enumerate(links):
         if (x.get("forge"), x.get("slug"), x.get("role")) == (link["forge"], link["slug"], link["role"]):
@@ -178,7 +200,7 @@ def assign(base, rel, image_path, sidecar_path, body):
     (nothing was sent); a target that fails part-way is reported in its own result and the others carry on. The gallery file is not modified."""
     desc = descriptor(base)
     forge = desc.get("forge") or "target"
-    meta = read_sidecar(sidecar_path)
+    meta = read_sidecar_strict(sidecar_path)
     provenance = {k: v for k, v in meta.items() if k != "links"}
     replace = body.get("replace") if isinstance(body.get("replace"), dict) else {}
     verdict = body.get("verdict") if body.get("verdict") in (desc.get("verdicts") or ["needs-work"]) else "needs-work"
@@ -210,7 +232,7 @@ def assign(base, rel, image_path, sidecar_path, body):
         else:
             save_link(sidecar_path, {"forge": forge, "slug": slug, "name": str(item_name(body, slug)), "imageId": got.get("id"), "role": role,
                                      "tag": str(body.get("tag") or ""), "note": str(body.get("note") or ""), "verdict": verdict, "ts": time.time()})
-            meta = read_sidecar(sidecar_path)
+            meta = read_sidecar_strict(sidecar_path)
             results.append({**item, "ok": True, "imageId": got.get("id"), "file": got.get("file")})
     return results
 

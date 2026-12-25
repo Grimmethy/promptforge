@@ -4,7 +4,9 @@ import json
 import os
 import tempfile
 import threading
+import sys
 import unittest
+from unittest import mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -140,6 +142,55 @@ class AssignFailurePaths(unittest.TestCase):
         results = self.assign(side, ['ada', 'bob'])
         self.assertEqual([r['status'] for r in results], [500, 409])
         self.assertEqual(self.read(side), before)
+
+
+class CorruptSidecarIsNeverOverwritten(unittest.TestCase):
+    def setUp(self):
+        self.stub = StubTarget()
+        self.stub.start()
+        self.addCleanup(self.stub.stop)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = tmp.name
+        with open(os.path.join(self.dir, 'ada.png'), 'wb') as fh:
+            fh.write(b'PNG fake bytes')
+        self.sidecar_path = os.path.join(self.dir, 'ada.png.json')
+        self.corrupt = b'{"name": "Ada", "links": [ truncated'
+        with open(self.sidecar_path, 'wb') as fh:
+            fh.write(self.corrupt)
+        env = mock.patch.dict(os.environ, {'PROMPTFORGE_GALLERY_DIR': self.dir,
+                                           'PROMPTFORGE_LINK_TARGETS': 'characterforge=' + self.stub.base})
+        env.start()
+        self.addCleanup(env.stop)
+        sys.path.insert(0, str(ROOT / 'server'))
+        from core import link_targets_api
+        self.api = link_targets_api
+
+    def test_assign_leaves_corrupt_sidecar_bytes_unchanged(self):
+        results = self.api.assign_image('ada.png', [{'target': 'characterforge', 'slug': 'ada', 'role': 'face'}], 't', 'n', None)
+        with open(self.sidecar_path, 'rb') as fh:
+            self.assertEqual(fh.read(), self.corrupt)
+        self.assertEqual(self.stub.posts(), [])
+        self.assertEqual(len(results), 1)
+        for r in results:
+            self.assertFalse(r['ok'])
+            self.assertIn(self.sidecar_path, r['error'])
+            self.assertIn('left unchanged', r['error'])
+
+    def test_read_sidecar_still_returns_empty_for_corrupt_file(self):
+        self.assertEqual(lt.read_sidecar(self.sidecar_path), {})
+
+    def test_read_sidecar_strict_missing_is_empty_and_valid_is_parsed(self):
+        missing = os.path.join(self.dir, 'missing.json')
+        self.assertEqual(lt.read_sidecar_strict(missing), {})
+        good = os.path.join(self.dir, 'good.json')
+        with open(good, 'w', encoding='utf-8') as fh:
+            json.dump({'name': 'Ada'}, fh)
+        self.assertEqual(lt.read_sidecar_strict(good), {'name': 'Ada'})
+
+    def test_read_sidecar_strict_raises_on_corrupt_file(self):
+        with self.assertRaises(lt.SidecarCorrupt):
+            lt.read_sidecar_strict(self.sidecar_path)
 
 
 if __name__ == '__main__':

@@ -80,6 +80,11 @@ def assign_image(relpath, targets, tag, note, replace):
                                     "%s is not reachable (%s). The image was not touched." % (name, e),
                                     unreachable=True)
             continue
+        except link_targets.SidecarCorrupt as e:
+            for i in idxs:
+                results[i] = _error(items[i], name,
+                                    "%s sidecar at %s is not valid JSON; it was left unchanged. Fix or restore it by hand, then assign again." % (name, e.path))
+            continue
         except Exception as e:
             for i in idxs:
                 results[i] = _error(items[i], name, "%s failed: %s" % (name, e or type(e).__name__))
