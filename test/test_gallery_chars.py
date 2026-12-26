@@ -44,6 +44,30 @@ class ResolveTest(unittest.TestCase):
 
     def test_spaces_underscores_and_case_do_not_matter(self):
         self.assertEqual(G.norm("Lucky_the Pocket-Gnome"), G.norm("lucky THE pocket gnome"))
+        self.assertEqual(G.norm("Lucky_the Pocket-Gnome"), "luckythepocketgnome")
+        self.assertEqual(G.norm("Abc 2"), "abc2")
+        self.assertEqual(G.norm(None), "")
+
+    def test_four_letter_prefix_matches(self):
+        self.assertEqual(G.resolve({"source": "ette-a-1.png"}, NAMES), [{"name": "Ettercap", "guessed": True}])
+        self.assertEqual(G.resolve({"source": "gobl-a-1.png"}, NAMES), [{"name": "Goblin", "guessed": True}])
+
+    def test_an_exact_name_key_beats_an_ambiguous_prefix(self):
+        local = {G.norm(n): n for n in ("Drider", "Drider Queen", "Drider Lord")}
+        self.assertEqual(G.resolve({"source": "drider-a-1.png"}, local), [{"name": "Drider", "guessed": True}])
+
+    def test_the_longest_source_prefix_is_tried_first(self):
+        local = {G.norm("Drider"): "Drider", G.norm("Drider Queen"): "Drider Queen"}
+        self.assertEqual(G.resolve({"source": "drider-queen-a-1.png"}, local), [{"name": "Drider Queen", "guessed": True}])
+        self.assertEqual(G.resolve({"source": "drider-a-1.png"}, local), [{"name": "Drider", "guessed": True}])
+
+    def test_a_name_given_twice_is_listed_once(self):
+        self.assertEqual(G.resolve({"names": ["Ettercap", "ettercap"]}, NAMES), [{"name": "Ettercap", "guessed": False}])
+
+    def test_source_prefixes_stop_at_a_one_letter_or_hash_part(self):
+        self.assertEqual(G._source_prefixes("ettercap-a-colour-9ed2da.png"), ["ettercap"])
+        self.assertEqual(G._source_prefixes("ettercap-abcde.png"), ["ettercap-abcde", "ettercap"])
+        self.assertEqual(G._source_prefixes("ettercap-abcdef.png"), ["ettercap"])
 
 
 class GalleryRoutesTest(unittest.TestCase):
@@ -152,6 +176,52 @@ class CacheTest(unittest.TestCase):
             G.clear()
             self.assertEqual(G.raw_for(os.path.join(d, "none.json")), {"names": [], "source": "", "links": 0, "linkList": []})
             self.assertEqual(G.raw_for(bad), {"names": [], "source": "", "links": 0, "linkList": []})
+
+
+class RawForCacheTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.p = os.path.join(self.tmp.name, "x.json")
+        G.clear()
+
+    def tearDown(self):
+        G.clear()
+        self.tmp.cleanup()
+
+    def write(self, obj, mtime):
+        with open(self.p, "w") as fh:
+            json.dump(obj, fh)
+        os.utime(self.p, (mtime, mtime))
+
+    def test_missing_path_gives_empty_values(self):
+        self.assertEqual(G.raw_for(os.path.join(self.tmp.name, "none.json")), {"names": [], "source": "", "links": 0, "linkList": []})
+
+    def test_two_reads_at_one_mtime_open_the_file_once(self):
+        self.write({"spec": {"characters": [{"name": "A"}]}}, 1_700_000_000)
+        with mock.patch.object(G.json, "load", wraps=G.json.load) as load:
+            self.assertEqual(G.raw_for(self.p)["names"], ["A"])
+            self.assertEqual(G.raw_for(self.p)["names"], ["A"])
+        self.assertEqual(load.call_count, 1)
+
+    def test_a_later_mtime_is_reread(self):
+        self.write({"spec": {"characters": [{"name": "A"}]}}, 1_700_000_000)
+        self.assertEqual(G.raw_for(self.p)["names"], ["A"])
+        self.write({"spec": {"characters": [{"name": "B"}]}}, 1_700_000_100)
+        self.assertEqual(G.raw_for(self.p)["names"], ["B"])
+
+    def test_links_fall_back_from_name_to_slug_and_default_role(self):
+        self.write({"spec": {}, "links": [{"slug": "Ettercap"}, {"name": "Drider", "role": "pose"}]}, 1_700_000_000)
+        r = G.raw_for(self.p)
+        self.assertEqual(r["links"], 2)
+        self.assertEqual(r["linkList"], [{"name": "Ettercap", "role": ""}, {"name": "Drider", "role": "pose"}])
+
+    def test_clear_drops_the_cached_copy(self):
+        self.write({"spec": {"characters": [{"name": "A"}]}}, 1_700_000_000)
+        self.assertEqual(G.raw_for(self.p)["names"], ["A"])
+        self.write({"spec": {"characters": [{"name": "B"}]}}, 1_700_000_000)
+        self.assertEqual(G.raw_for(self.p)["names"], ["A"])
+        G.clear()
+        self.assertEqual(G.raw_for(self.p)["names"], ["B"])
 
 
 if __name__ == "__main__":
