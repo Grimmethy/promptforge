@@ -47,6 +47,9 @@ def _guess(source, names):
     return None
 
 
+# Names missing from `names` (the CharacterForge-derived map, which only covers characters with a keyword block)
+# fall back to str(n).replace("_", " "), so the display text can differ from the character's real display name,
+# e.g. for legacy presets. This is existing behaviour, pinned by a test in test/test_gallery_chars.py.
 def resolve(raw, names):
     """Characters of one image: the sidecar's own names first (guessed False), else a guess from the source file name, else []."""
     out, seen = [], set()
