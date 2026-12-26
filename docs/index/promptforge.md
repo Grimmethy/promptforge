@@ -9,6 +9,7 @@
 
 - [[doc/index/promptforge-root|./]] -- 7 files
 - [[doc/index/promptforge-docs|Docs/]] -- 8 files
+- [[doc/index/promptforge-research|Research/]] -- 1 file
 - [[doc/index/promptforge-data|data/]] -- 15 files
 - [[doc/index/promptforge-data-characters|data/characters/]] -- 5 files
 - [[doc/index/promptforge-data-cn-positions|data/cn_positions/]] -- 8 files
