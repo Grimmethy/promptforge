@@ -12,7 +12,7 @@ Back to the [[doc/index/promptforge|repo map]].
 - `test/test_clean.py` -- It contains Python unit tests for an image metadata stripping function.
 - `test/test_conditions.py` -- It is a Python unittest file that tests condition levels from a CharacterForge ladder.
 - `test/test_data_load_themes.py` -- It contains four unittest test methods verifying the shallow-merge contract of data.load_themes().
-- `test/test_gallery_chars.py` -- A Python unittest file testing gallery character resolution, filtering, and paging logic.
+- `test/test_gallery_chars.py` -- The file contains Python unit tests for gallery character resolution and gallery route filters using a temporary gallery directory.
 - `test/test_gallery_delete_count.py` -- A Python unittest file verifying that web/app.js uses dropTiles to lower gallery counters exactly once.
 - `test/test_gallery_events.py` -- It contains Python unit tests for an events module and API routes.
 - `test/test_gallery_preview_shape.py` -- A Python unittest file verifying CSS rules for gallery tile aspect ratios, cropping prevention, and responsive layout.
@@ -33,7 +33,7 @@ Back to the [[doc/index/promptforge|repo map]].
 - `test/test_krea2_img2img.py` -- It is a Python unittest file testing Krea 2 image-to-image and inpaint graph building and image preparation.
 - `test/test_library.py` -- A Python test file for a library module that saves, lists, updates, and removes items with trash functionality.
 - `test/test_licenses.py` -- The file contains Python unit tests for a model license registry, lookup rules, sidecar snapshots, API presets, and gallery filters.
-- `test/test_link_assign.py` -- A Python test file defining a stub HTTP server and unittest cases for a gallery image assignment feature.
+- `test/test_link_assign.py` -- A Python test file defining a stub HTTP server and unit tests for a gallery image assignment feature.
 - `test/test_lora_stack.py` -- It contains Python unit tests for the LoRA registry, validation, and trigger logic.
 - `test/test_mobile_layout.py` -- It contains Python unittest cases verifying CSS and HTML for a mobile layout.
 - `test/test_model_defaults.py` -- Tests that model-defaults.js returns Krea and SDXL defaults matching the server.

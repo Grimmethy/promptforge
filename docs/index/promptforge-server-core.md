@@ -10,7 +10,7 @@ Back to the [[doc/index/promptforge|repo map]].
 
 ## gallery
 
-- `server/core/gallery_chars.py` -- It defines functions to extract character names from gallery image sidecar files using a name cache and mtime-based caching.
+- `server/core/gallery_chars.py` -- It defines functions to map gallery image sidecar data to character names with guessing logic.
 - `server/core/gallery_refs.py` -- It defines functions to find gallery picture references in source files using a regex pattern.
 - `server/core/gallery_sweep.py` -- It defines a 7-day gallery sweep that moves old pictures to trash unless they are in the library or referenced.
 
@@ -31,7 +31,7 @@ Back to the [[doc/index/promptforge|repo map]].
 
 ## link
 
-- `server/core/link_targets.py` -- The file defines functions for linking gallery images to entries in another forge via HTTP multipart POST requests.
+- `server/core/link_targets.py` -- The file defines functions for linking gallery images to entries in another forge via HTTP multipart uploads.
 - `server/core/link_targets_api.py` -- It defines functions to assign gallery images to link targets and list configured link targets with their entries.
 
 ## other
