@@ -8,7 +8,7 @@ Back to the [[doc/index/promptforge|repo map]].
 - `tests/test_app_js_comfy_start.py` -- A Python unittest file verifying that web/app.js contains references to a start failure reason, log tail, and pipeline GPU guard.
 - `tests/test_batch_comfy_down.py` -- Tests POST /api/jobs/run behavior when ComfyUI is down, patched, and already up.
 - `tests/test_cf_cache.py` -- A Python test file containing unit tests for the mtime-based index cache in cf_characters.py.
-- `tests/test_comfy_proc_start.py` -- Tests for ComfyUI start bookkeeping including started-at tracking, failure details, and backward compatibility.
+- `tests/test_comfy_proc_start.py` -- It contains Python unittest test classes for ComfyUI start bookkeeping behavior.
 - `tests/test_evict_ollama.py` -- A Python test file that verifies the evict_ollama_models function sends concurrent unload requests to Ollama.
 - `tests/test_foreign_lease.py` -- Tests that PromptForge refuses fresh foreign GPU leases, takes over stale ones, and parses ISO timestamps.
 - `tests/test_gpu_claim.py` -- Tests for GPU claim logic including eviction, lease management, host RAM checks, and ComfyUI readiness.
