@@ -35,6 +35,8 @@ Reads and writes generation metadata (prompts, settings) across tools for ComfyU
 
 **Why it matters here:** Embedding the prompt and settings in the image file itself: an option beyond the .md sidecars our gallery uses.
 
+> Sort note (unverified): the link from this lead to promptforge's generic text-widget pattern is unverified. The symbol `createTextWidget` has no match anywhere in this repo, so the search terms for this lead are speculative. This entry is intentionally not tagged `promptforge`.
+
 ### [DominikDoom/a1111-sd-webui-tagcomplete](https://github.com/DominikDoom/a1111-sd-webui-tagcomplete)
 
 Booru-style tag autocompletion for prompt boxes.
