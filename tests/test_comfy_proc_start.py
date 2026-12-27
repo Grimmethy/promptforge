@@ -169,7 +169,7 @@ class SilentLogLimit(StartBase):
 
     def test_growing_log_outlasts_limit(self):
         cp.COMFY_START_TIMEOUT_S = 300
-        next_growth = [200]
+        next_growth = [self.clock.t + 200]
 
         def on_sleep(t):
             while t >= next_growth[0]:
@@ -180,6 +180,8 @@ class SilentLogLimit(StartBase):
         self.clock.t0 = self.clock.t
         r = cp.ensure_comfyui_ready(job_id="j")
         self.assertTrue(r["started"])
+        with open(cp.COMFY_LOG) as f:
+            self.assertLess(sum(1 for _ in f), 10)   # the log grew a few times, about every 200 s
 
     def test_silent_log_fails_after_limit(self):
         cp.COMFY_START_TIMEOUT_S = 300
