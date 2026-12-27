@@ -95,6 +95,14 @@ def comfy_started_at():
     return _comfy_started_at
 
 
+def _comfy_log_size():
+    """Current size of COMFY_LOG in bytes; 0 when the file is missing or unreadable."""
+    try:
+        return os.path.getsize(COMFY_LOG)
+    except OSError:
+        return 0
+
+
 def _log_tail_lines(n=40):
     """Last n lines of COMFY_LOG as a list of str; [] on any problem."""
     try:
@@ -489,8 +497,8 @@ def ensure_comfyui_ready(set_step=None, job_id=None):
     """Bring ComfyUI up if it's down, coordinating GPU use with the pipeline.
 
     set_step(text) is an optional progress callback (wired to the job record's
-    comfy_step). Raises ComfyUnavailable if ComfyUI doesn't answer within
-    COMFY_START_TIMEOUT_S. Returns a dict describing what it did:
+    comfy_step). Raises ComfyUnavailable if ComfyUI's log stays silent for
+    COMFY_START_TIMEOUT_S (the limit counts from the last log growth, not spawn). Returns a dict describing what it did:
       {started, lease_taken, target_gpu, evicted}
     """
     def step(msg):
@@ -528,8 +536,11 @@ def ensure_comfyui_ready(set_step=None, job_id=None):
         step("starting ComfyUI…")
         spawn_comfyui(plan.target_gpu)
 
-        deadline = time.time() + COMFY_START_TIMEOUT_S
-        while time.time() < deadline:
+        # The limit counts from the last time ComfyUI's log grew, not from spawn:
+        # a slow disk-bound start that is still writing its log is making progress.
+        last_size = _comfy_log_size()
+        last_growth = time.time()
+        while True:
             if comfy_up():
                 _comfy_started_at = time.time()
                 return {
@@ -538,13 +549,20 @@ def ensure_comfyui_ready(set_step=None, job_id=None):
                     "target_gpu": plan.target_gpu,
                     "evicted": evicted,
                 }
+            now = time.time()
+            size = _comfy_log_size()
+            if size != last_size:
+                last_size = size
+                last_growth = now
+            silent = now - last_growth
+            if silent > COMFY_START_TIMEOUT_S:
+                raise ComfyUnavailable(
+                    f"ComfyUI did not become ready: its log was silent for {silent:.0f}s "
+                    f"(limit COMFY_START_TIMEOUT_S={COMFY_START_TIMEOUT_S}s) -- see {COMFY_LOG}",
+                    reason="timeout",
+                    log_tail=_log_tail_lines(),
+                ) from None
             time.sleep(2)
-
-        raise ComfyUnavailable(
-            f"ComfyUI did not become ready within {COMFY_START_TIMEOUT_S}s -- see {COMFY_LOG}",
-            reason="timeout",
-            log_tail=_log_tail_lines(),
-        ) from None
     except ComfyUnavailable as exc:
         if not exc.reason:
             exc.reason = "unavailable"
