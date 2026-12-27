@@ -132,6 +132,77 @@ class FailureDetails(StartBase):
         self.assertEqual(len(cp._log_tail_lines()), 40)
 
 
+_real_time, _real_sleep = time.time, time.sleep
+
+
+class _FakeClock:
+    def __init__(self):
+        self.t = 1_800_000_000.0
+        self.on_sleep = None
+
+    def time(self):
+        return self.t
+
+    def sleep(self, s):
+        self.t += s
+        if self.on_sleep:
+            self.on_sleep(self.t)
+
+
+class SilentLogLimit(StartBase):
+    """The start limit counts from the last growth of COMFY_LOG, not from spawn."""
+
+    def setUp(self):
+        super().setUp()
+        self.clock = _FakeClock()
+        cp.time.time = self.clock.time
+        cp.time.sleep = self.clock.sleep
+        self.addCleanup(self._restore_time)
+
+    def _restore_time(self):
+        cp.time.time = _real_time
+        cp.time.sleep = _real_sleep
+
+    def append_log(self, line):
+        with open(cp.COMFY_LOG, "a") as f:
+            f.write(line + "\n")
+
+    def test_growing_log_outlasts_limit(self):
+        cp.COMFY_START_TIMEOUT_S = 300
+        next_growth = [self.clock.t + 200]
+
+        def on_sleep(t):
+            while t >= next_growth[0]:
+                self.append_log(f"progress at {next_growth[0]}")
+                next_growth[0] += 200
+        self.clock.on_sleep = on_sleep
+        cp.comfy_up = lambda timeout=2: self.clock.t >= self.clock.t0 + 900
+        self.clock.t0 = self.clock.t
+        r = cp.ensure_comfyui_ready(job_id="j")
+        self.assertTrue(r["started"])
+        with open(cp.COMFY_LOG) as f:
+            self.assertLess(sum(1 for _ in f), 10)   # the log grew a few times, about every 200 s
+
+    def test_silent_log_fails_after_limit(self):
+        cp.COMFY_START_TIMEOUT_S = 300
+        cp.comfy_up = lambda timeout=2: False
+        with self.assertRaises(cp.ComfyUnavailable) as cm:
+            cp.ensure_comfyui_ready(job_id="j")
+        self.assertIn("did not become ready", str(cm.exception))
+        self.assertIn("silent for 302s", str(cm.exception))
+        self.assertEqual(self.released, 1)
+
+    def test_log_deleted_during_wait_does_not_raise_oserror(self):
+        cp.COMFY_START_TIMEOUT_S = 5
+        self.write_log(3)
+        cp.spawn_comfyui = lambda gpu: os.remove(cp.COMFY_LOG)
+        cp.comfy_up = lambda timeout=2: False
+        with self.assertRaises(cp.ComfyUnavailable) as cm:
+            cp.ensure_comfyui_ready(job_id="j")
+        self.assertIn("did not become ready", str(cm.exception))
+        self.assertEqual(cm.exception.log_tail, [])
+
+
 class BackwardCompat(unittest.TestCase):
     def test_message_only_construction(self):
         exc = cp.ComfyUnavailable("x")
