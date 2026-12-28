@@ -341,5 +341,28 @@ class TargetsAndBadgeTest(AssignBase):
         self.assertEqual(len(meta["links"]), 2)
 
 
+class ReplaceAndNameTest(AssignBase):
+    def test_a_replace_sends_the_field_and_updates_the_one_link_in_place(self):
+        with open(self.side) as fh:
+            meta = json.load(fh)
+        meta["links"] = [{"forge": "characterforge", "slug": "Gobs", "name": "Gobs", "imageId": "old-id", "role": "pose",
+                          "tag": "", "note": "", "verdict": "needs-work", "ts": 1}]
+        with open(self.side, "w") as fh:
+            json.dump(meta, fh)
+        r = self.assign({"targets": [{"slug": "Gobs", "role": "pose"}], "replace": {"Gobs": "new-id"}}).get_json()["results"][0]
+        self.assertTrue(r["ok"])
+        self.assertEqual(Stub.posts[-1]["form"]["replace"], "new-id")
+        links = self.links()
+        self.assertEqual(len(links), 1)
+        self.assertEqual(links[0]["imageId"], r["imageId"])
+        self.assertNotEqual(links[0]["imageId"], "old-id")
+
+    def test_the_recorded_name_is_the_display_name_not_the_slug(self):
+        r = self.assign({"targets": [{"slug": "Gobs", "role": "pose"}], "names": {"Gobs": "Gobs the Goblin"}}).get_json()["results"][0]
+        self.assertTrue(r["ok"])
+        (link,) = self.links()
+        self.assertEqual(link["name"], "Gobs the Goblin")
+
+
 if __name__ == "__main__":
     unittest.main()
