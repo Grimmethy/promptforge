@@ -211,5 +211,25 @@ class BackwardCompat(unittest.TestCase):
         self.assertEqual(exc.log_tail, [])
 
 
+class Rewrap(StartBase):
+    def test_rewrap_keeps_reason_and_log_tail(self):
+        self.write_log(100)
+        with self.assertRaises(cp.ComfyUnavailable) as cm:
+            cp.ensure_comfyui_ready(job_id="j")
+        orig = cm.exception
+        new = cp.ComfyUnavailable.rewrap(orig, "outer context")
+        self.assertIsInstance(new, cp.ComfyUnavailable)
+        self.assertEqual(str(new), "outer context")
+        self.assertEqual(new.reason, orig.reason)
+        self.assertEqual(new.log_tail, orig.log_tail)
+        self.assertTrue(new.log_tail)
+
+    def test_rewrap_reason_override(self):
+        orig = cp.ComfyUnavailable("x", reason="timeout", log_tail=["a"])
+        new = cp.ComfyUnavailable.rewrap(orig, "y", reason="error")
+        self.assertEqual(new.reason, "error")
+        self.assertEqual(new.log_tail, ["a"])
+
+
 if __name__ == "__main__":
     unittest.main()

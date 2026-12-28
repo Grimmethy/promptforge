@@ -86,6 +86,14 @@ class ComfyUnavailable(RuntimeError):
         self.reason = reason
         self.log_tail = list(log_tail) if log_tail else []
 
+    @classmethod
+    def rewrap(cls, exc, message, reason=None):
+        """A new ComfyUnavailable with `message` that keeps exc's reason and log_tail
+        (or `reason`, when given), so a re-raise cannot drop the start context."""
+        return cls(message,
+                   reason=exc.reason if reason is None else reason,
+                   log_tail=exc.log_tail)
+
 
 _comfy_started_at = None
 
