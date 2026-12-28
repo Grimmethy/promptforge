@@ -4,12 +4,15 @@ Reads the manifest the engine wrote (<state_dir>/<forge>.jsonl) and the pictures
 <slug>.jpg). Nothing else is ever created, changed or deleted. Pillow is used for the sheets.
 """
 import json
+import logging
 import os
 import statistics
 import time
 
 from . import engine
 from .errors import SlotFillError
+
+log = logging.getLogger(__name__)
 
 REPO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 THUMB = 192
@@ -78,10 +81,11 @@ def make_report(adapter_name, adapter=None, state_dir=None, gallery_dir=None, ou
     os.makedirs(outdir, exist_ok=True)
     disk = 0
     for r in linked:
+        path = os.path.join(gallery_dir, r.get("gallery") or "")
         try:
-            disk += os.path.getsize(os.path.join(gallery_dir, r.get("gallery") or ""))
-        except OSError:
-            pass
+            disk += os.path.getsize(path)
+        except OSError as exc:
+            log.warning("slot_fill: cannot stat gallery %s for %s/%s: %s", path, r.get("slug"), r.get("role"), exc)
     by_slug = {}
     for r in linked:
         by_slug.setdefault(r["slug"], []).append(r)

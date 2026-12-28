@@ -107,6 +107,15 @@ class Summary(unittest.TestCase):
         total = sum(os.path.getsize(os.path.join(gal, "a%d.png" % i)) for i in range(7)) + os.path.getsize(os.path.join(gal, "b0.png"))
         self.assertIn("disk used by the new pictures: %.1f MB" % (total / 1048576.0), text)
 
+    def test_a_missing_linked_picture_is_logged_by_name_and_the_summary_is_still_written(self):
+        state, gal, out = world()
+        os.remove(os.path.join(gal, "a0.png"))
+        with self.assertLogs("scripts.slot_fill.report", level="WARNING") as cm:
+            path, text = make(state, gal, out)
+        self.assertTrue(any("a0.png" in line for line in cm.output))
+        self.assertTrue(os.path.exists(path))
+        self.assertIn("pictures made (linked): 8", text)
+
     def test_open_slots_come_from_the_adapter_target_minus_counts(self):
         state, gal, out = world()
         _, text = make(state, gal, out, adapter=FakeAdapter())
