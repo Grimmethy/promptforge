@@ -21,7 +21,7 @@ Back to the [[doc/index/promptforge|repo map]].
 - `tests/test_link_targets_api.py` -- Stub-server tests for link_targets.assign failure paths using stdlib only.
 - `tests/test_protocol_pointer.py` -- A Python unittest file verifying that a markdown document points to a broker repository and names specific client variables.
 - `tests/test_repair.py` -- It defines six unittest test methods for the repair module's work_size, prepare, finish, and build_repair_graph functions.
-- `tests/test_runner_models_failure.py` -- Tests verifying that runner logs pf.models() failures, returns 1, and continues normally on success.
+- `tests/test_runner_models_failure.py` -- Tests that runner logs pf.models failures and returns 1 instead of silently swallowing them.
 - `tests/test_steps_bound.py` -- Tests check_steps, resolve_job, and routes for the steps parameter bounded to 1..60.
 - `tests/test_styles.py` -- A Python unittest file that loads data/styles.yaml and asserts the flat vector sticker entry contains no negation words.
 <!-- wiki-index:end -->
