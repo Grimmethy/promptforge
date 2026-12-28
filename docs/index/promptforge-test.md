@@ -42,6 +42,7 @@ Back to the [[doc/index/promptforge|repo map]].
 - `test/test_models_session_routes.py` -- Tests for session-based model import and session status API routes.
 - `test/test_queue_ui.py` -- It contains Python unit tests for JavaScript queue formatting, grouping, and wiring helpers.
 - `test/test_regenerate_from_gallery.py` -- Unit tests for the /api/regenerate endpoint's from_gallery parameter, covering path validation, upload precedence, and defaults.
+- `test/test_secondbrain_body_to_base.py` -- Tests that _body_to_base extracts keyword sections from markdown text correctly.
 - `test/test_slot_fill_banks.py` -- It contains Python unit tests for slot-fill variation banks, including role validation, rotation logic, and target configuration.
 - `test/test_slot_fill_cf_adapter.py` -- It defines a fake HTTP server and unit tests for the CharacterForge slot-fill adapter.
 - `test/test_slot_fill_cli.py` -- It contains Python unit tests for slot-fill CLI argument parsing, run sequences, GPU handling, and forge mode.

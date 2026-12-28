@@ -11,6 +11,6 @@ Back to the [[doc/index/promptforge|repo map]].
 - `Docs/KREA2.md` -- The file documents Krea 2 Turbo integration in PromptForge, including model files, job processing, and LoRA support.
 - `Docs/OBSERVABILITY_FIX_CANDIDATES.md` -- The file lists three observability fix candidates for ComfyUI server code with code snippets, problems, solutions, and benefits.
 - `Docs/PERFORMANCE_FIX_CANDIDATES.md` -- Lists four performance fix candidates with code snippets, problems, solutions, and benefits.
-- `Docs/REFERENCES.md` -- Lists five GitHub reference projects for PromptForge with descriptions and reasons for relevance.
+- `Docs/REFERENCES.md` -- The file lists five reference projects for PromptForge with descriptions and reasons for their relevance.
 - `Docs/comfyui-stopped-by-gpu-guard.md` -- The file describes ComfyUI being stopped by a GPU guard due to a custom-node import exceeding a 90-second lease TTL.
 <!-- wiki-index:end -->
