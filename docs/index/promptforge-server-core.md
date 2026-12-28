@@ -6,7 +6,7 @@ Back to the [[doc/index/promptforge|repo map]].
 ## comfy
 
 - `server/core/comfy.py` -- It defines ComfyUI graph building, HTTP helpers, and a lease refresher with imports and constants.
-- `server/core/comfy_proc.py` -- It defines ComfyUI startup logic with GPU lease coordination, environment-configured constants, and health probes for ComfyUI and Ollama.
+- `server/core/comfy_proc.py` -- It defines GPU coordination logic for starting ComfyUI, including lease management, VRAM checks, and Ollama eviction rules.
 
 ## gallery
 
