@@ -127,5 +127,28 @@ class TestModelsFailure(unittest.TestCase):
         self.assertEqual(code, 0, "runner must return 0 when models() succeeds")
 
 
+    def test_models_failure_is_not_retried(self):
+        """When pf.models() raises on every call, the runner must call it once and abort with 1, not retry."""
+        store = FakeStore()
+        pf = mock.MagicMock()
+        pf.models.side_effect = ConnectionError("ComfyUI not reachable")
+        pf.gpu_acquire.return_value = True
+        pf.gpu_release.return_value = None
+
+        code = runner.run(
+            store,
+            pf,
+            limit=0,
+            reasons=[],
+            out=lambda msg: None,
+            sleep=lambda s: None,
+            now=lambda: 1_700_000_000,
+            wait=lambda *a, **k: True,
+        )
+
+        self.assertEqual(code, 1, "runner must return 1 when pf.models() fails")
+        self.assertEqual(pf.models.call_count, 1, "pf.models() must not be retried")
+
+
 if __name__ == "__main__":
     unittest.main()
