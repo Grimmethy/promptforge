@@ -108,6 +108,17 @@ class BeginTests(Base):
         self.assertFalse(os.path.exists(self.lease))
         self.assertIsNone(gs._session)
 
+    def test_a_keeper_start_failure_ends_the_session_instead_of_leaving_it_starting(self):
+        """If the keeper thread cannot start, the session must be ended (ready set, begin-failed), not left starting for joiners to wait out."""
+        gs.last_end_reason = None
+        with mock.patch.object(gs, "_ensure_keeper", side_effect=RuntimeError("cannot start keeper thread")):
+            with self.assertRaises(RuntimeError):
+                self.begin()
+        self.assertIsNone(gs._session)
+        self.assertEqual(gs.last_end_reason, "begin-failed")
+        self.assertFalse(any(c[0] == "stop_comfy" for c in self.calls))
+        self.assertFalse(os.path.exists(self.lease))
+
     def _two_jobs(self, fail_after_start=False):
         """Job A starts the session and blocks inside the ComfyUI start; job B arrives meanwhile. Returns (results, errors)."""
         gate, entered = threading.Event(), threading.Event()
