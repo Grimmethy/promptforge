@@ -40,6 +40,7 @@ Back to the [[doc/index/promptforge|repo map]].
 - `test/test_model_importer.py` -- The file contains Python unit tests for a model importer module that parses links, builds plans, and downloads files.
 - `test/test_models_routes.py` -- It contains Python unit tests for model import API routes using fakes and temp folders.
 - `test/test_models_session_routes.py` -- Tests for session-based model import and session status API routes.
+- `test/test_nsfw_per_character.py` -- Tests that per-character NSFW flags do not propagate between characters and that clean characters remain unflagged.
 - `test/test_queue_ui.py` -- It contains Python unit tests for JavaScript queue formatting, grouping, and wiring helpers.
 - `test/test_regenerate_from_gallery.py` -- Unit tests for the /api/regenerate endpoint's from_gallery parameter, covering path validation, upload precedence, and defaults.
 - `test/test_secondbrain_body_to_base.py` -- Tests that _body_to_base extracts keyword sections from markdown text correctly.
