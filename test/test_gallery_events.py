@@ -38,6 +38,15 @@ class HubTest(unittest.TestCase):
         self.assertEqual(events.subscriber_count(), 1)
         self.assertEqual(len(drain(fast)), 1)
 
+    def test_a_full_queue_logs_a_warning(self):
+        slow = events.subscribe()
+        for i in range(events.QUEUE_SIZE):
+            slow.put_nowait(("filler", str(i)))
+        with self.assertLogs(events.logger, level="WARNING") as cm:
+            events.publish("gallery-new", {})
+        self.assertEqual(len(cm.records), 1)
+        self.assertIn("dropped a slow subscriber", cm.records[0].getMessage())
+
     def test_subscriptions_beyond_the_cap_are_refused(self):
         with mock.patch.object(events, "MAX_SUBSCRIBERS", 2):
             self.assertIsNotNone(events.subscribe())
