@@ -79,6 +79,52 @@ class Base(unittest.TestCase):
         return gs.begin(owner, **kwargs)
 
 
+class PipelineYieldGuardEventTest(Base):
+    """The pipeline-yield end path must record the guard event even when ComfyUI is stopped mid-startup."""
+
+    def setUp(self):
+        super().setUp()
+        gs._last_guard_event = {"actor": None, "reason": None, "at": None, "action": None}
+        self.release_patch = mock.patch.object(cp, "lease_release")
+        self.release_patch.start()
+        self.addCleanup(self.release_patch.stop)
+        self.busy_patch = mock.patch.object(gs, "comfy_queue_busy", return_value=False)
+        self.busy_patch.start()
+        self.addCleanup(self.busy_patch.stop)
+        # A session that is still starting: ComfyUI not yet listening, ready event not set.
+        gs._session = {"ready": threading.Event(), "owners": [], "last_activity": time.time()}
+
+    def test_startup_stop_records_stopped_event(self):
+        with mock.patch.object(cp, "comfy_up", return_value=False):
+            result = gs.yield_to_pipeline()
+        self.assertTrue(result["yielded"])
+        ev = gs.get_last_guard_event()
+        self.assertEqual(ev["action"], "stopped")
+        self.assertEqual(ev["reason"], "pipeline-requested")
+        self.assertEqual(ev["actor"], "pipeline")
+
+    def test_end_pipeline_requested_records_event_directly(self):
+        # Calls _end_locked's path without yield_to_pipeline's own record: this is the gap the fix closes.
+        gs.end("pipeline-requested", stop_comfy=True)
+        ev = gs.get_last_guard_event()
+        self.assertEqual(ev["action"], "stopped")
+        self.assertEqual(ev["reason"], "pipeline-requested")
+        self.assertEqual(ev["actor"], "pipeline")
+
+    def test_stop_called_exactly_once_on_pipeline_yield(self):
+        with mock.patch.object(cp, "comfy_up", return_value=False):
+            gs.yield_to_pipeline()
+        self.assertEqual(gs.stop_comfyui_anywhere.call_count, 1)
+
+    def test_event_recorded_even_when_stop_raises(self):
+        gs.stop_comfyui_anywhere.side_effect = RuntimeError("kill failed")
+        with mock.patch.object(cp, "comfy_up", return_value=False):
+            gs.yield_to_pipeline()
+        ev = gs.get_last_guard_event()
+        self.assertEqual(ev["action"], "stopped")
+        self.assertEqual(ev["reason"], "pipeline-requested")
+
+
 class ComfyUpWaitTest(Base):
     """Tests for the wait-for-ComfyUI logic in begin()."""
 

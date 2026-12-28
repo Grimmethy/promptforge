@@ -369,6 +369,9 @@ def _end_locked(reason, stop_comfy):
     if lease_intact():
         comfy_proc.lease_release()
     if stop_comfy:
+        if reason == "pipeline-requested" and (was or comfy_proc.comfy_up()):
+            # Record before stopping, so the decision survives a stop that raises (e.g. ComfyUI still starting).
+            _record_guard_event("pipeline", reason, "stopped")
         try:
             stop_comfyui_anywhere()
         except Exception as e:   # noqa: BLE001
