@@ -626,10 +626,13 @@ def resolve_job(spec):
     j["n_chars"] = n
 
     nsfw = False
-    char_segs, char_negs = [], []
+    char_segs, char_negs, char_nsfw = [], [], []
     for c in chars:
-        if data.outfit_in_overlay(c.get("outfit") or {}) or data.entry_in_overlay(
-                "expressions", c.get("expression") or ""):
+        # per-character flag, recomputed each iteration (never carried over from a previous character)
+        c_nsfw = bool(data.outfit_in_overlay(c.get("outfit") or {}) or data.entry_in_overlay(
+                "expressions", c.get("expression") or ""))
+        char_nsfw.append(c_nsfw)
+        if c_nsfw:
             nsfw = True
         if c.get("source") == "secondbrain" and not c.get("text"):
             sb = secondbrain.get_character(c.get("name", ""))
@@ -638,9 +641,9 @@ def resolve_job(spec):
         char_segs.append(seg)
         if neg:
             char_negs.append(neg)
-    # per-character injected text, in card order — surfaced in /api/preview so
+    # per-character injected text + per-character NSFW flag, in card order — surfaced in /api/preview so
     # each character card can show exactly what it contributes to the prompt
-    j["char_segments"] = [{"segment": s} for s in char_segs]
+    j["char_segments"] = [{"segment": s, "nsfw": f} for s, f in zip(char_segs, char_nsfw)]
 
     # pose / skeleton
     #
