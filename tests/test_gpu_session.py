@@ -1,6 +1,7 @@
 """Forge GPU session (server/core/gpu_session.py): the Forge family and the pipeline never share the GPU.
 Run: .venv/bin/python -m unittest discover -s tests -v
 """
+import copy
 import json
 import os
 import sys
@@ -214,10 +215,14 @@ class BeginTests(Base):
         self.assertIsNone(gs.status()["session"])
         gs._session = {"owners": ["x"], "started": time.time(), "started_iso": gs._iso(), "last_activity": time.time(),
                        "max_s": 99999, "idle_s": 99999, "ready": threading.Event(), "failed": None}
-        starting = json.loads(json.dumps(gs.status()))
+        snap = gs.status()
+        json.dumps(snap)  # serialisability check: a non-JSON value in the status fails here
+        starting = copy.deepcopy(snap)
         self.assertIs(starting["session"]["ready"], False)
         gs._session["ready"].set()
-        ready = json.loads(json.dumps(gs.status()))
+        snap = gs.status()
+        json.dumps(snap)  # serialisability check: a non-JSON value in the status fails here
+        ready = copy.deepcopy(snap)
         self.assertIs(ready["session"]["ready"], True)
         self.assertTrue(ready["active"])
 
