@@ -25,7 +25,7 @@
 - [[doc/index/promptforge-server|server/]] -- 3 files
 - [[doc/index/promptforge-server-core|server/core/]] -- 37 files
 - [[doc/index/promptforge-server-core-vendor|server/core/vendor/]] -- 2 files
-- [[doc/index/promptforge-test|test/]] -- 54 files
+- [[doc/index/promptforge-test|test/]] -- 55 files
 - [[doc/index/promptforge-test-fixtures|test/fixtures/]] -- 1 file
 - [[doc/index/promptforge-tests|tests/]] -- 19 files
 - [[doc/index/promptforge-ui|ui/]] -- 1 file
