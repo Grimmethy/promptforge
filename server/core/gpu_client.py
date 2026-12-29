@@ -47,6 +47,10 @@ def _call(method, path, body=None, timeout=30):
         raise BrokerError("the GPU broker is not reachable at %s: %s" % (base_url(), getattr(exc, "reason", exc)))
 
 
+def _no_reason_text(status):
+    return "the GPU broker answered HTTP %d without a reason; its log (plugin-gpu-broker.log) has the details" % status
+
+
 def _json(raw):
     try:
         data = json.loads(raw or b"{}")
@@ -97,9 +101,12 @@ def forward(method, path, body=None):
     """(http_status, json) of the broker's answer to the same request. PromptForge's own /api/gpu routes use it when it is a broker client, so they
     proxy to the broker and PromptForge never runs a second session. An unreachable broker is a 503 carrying the reason."""
     try:
-        return _call(method, path, body, timeout=ACQUIRE_TIMEOUT_S if path.endswith("/acquire") else 60)
+        status, payload = _call(method, path, body, timeout=ACQUIRE_TIMEOUT_S if path.endswith("/acquire") else 60)
     except BrokerError as exc:
         return 503, {"error": str(exc)}
+    if status != 200 and not (isinstance(payload.get("error"), str) and payload["error"]):
+        payload = dict(payload, error=_no_reason_text(status))   # a refusal with no readable reason names the broker's log
+    return status, payload
 
 
 def release():
