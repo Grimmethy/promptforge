@@ -15,5 +15,5 @@ Back to the [[doc/index/promptforge|repo map]].
 - `scripts/slot_fill/errors.py` -- Defines SlotFillError, a RuntimeError subclass for slot-fill engine failures.
 - `scripts/slot_fill/headroom.py` -- It defines headroom profiles with thresholds and functions to check system load against them.
 - `scripts/slot_fill/pf_client.py` -- A PromptForge client that generates one picture and manages GPU sessions using only the standard library.
-- `scripts/slot_fill/report.py` -- It defines functions to read a JSONL manifest, build contact sheets with Pillow, and write a summary markdown report.
+- `scripts/slot_fill/report.py` -- It is a Python script that reads a JSONL manifest and gallery images to write a Markdown summary and JPEG contact sheets.
 <!-- wiki-index:end -->
