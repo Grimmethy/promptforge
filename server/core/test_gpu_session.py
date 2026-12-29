@@ -105,7 +105,21 @@ class PipelineYieldGuardEventTest(Base):
 
     def test_end_pipeline_requested_records_event_directly(self):
         # Calls _end_locked's path without yield_to_pipeline's own record: this is the gap the fix closes.
-        gs.end("pipeline-requested", stop_comfy=True)
+        with mock.patch.object(cp, "comfy_up", return_value=False):
+            gs.end("pipeline-requested", stop_comfy=True)
+        ev = gs.get_last_guard_event()
+        self.assertEqual(ev["action"], "stopped")
+        self.assertEqual(ev["reason"], "pipeline-requested")
+        self.assertEqual(ev["actor"], "pipeline")
+
+    def test_yield_records_stop_when_end_did_not_record(self):
+        # No session, ComfyUI up when yield checks it, down when end checks it: end() does not record,
+        # so the guard event must come from yield_to_pipeline's own record (M1 in the mutant check).
+        gs._session = None
+        with mock.patch.object(gs, "_comfy_started_at", return_value=None), \
+                mock.patch.object(cp, "comfy_up", side_effect=[True, False, False, False]):
+            result = gs.yield_to_pipeline()
+        self.assertTrue(result["yielded"])
         ev = gs.get_last_guard_event()
         self.assertEqual(ev["action"], "stopped")
         self.assertEqual(ev["reason"], "pipeline-requested")
