@@ -275,8 +275,8 @@ def begin(owner, set_step=None, sleep=time.sleep, now=time.time):
     # lease whose refreshedAt is older than its 90 s TTL as NOT held: a model call that starts then is not refused and
     # reloads the 19 GB model onto the card we are clearing (seen live 2026-10-16: the lease went stale at the end of
     # the 90 s wait, the task's very next call loaded the 27B, and ComfyUI got 3.8 GB: 430 s per image instead of ~45 s).
-    _ensure_keeper()
     try:
+        _ensure_keeper()
         step("pipeline yielding…")
         deadline = now() + LOCK_WAIT_S
         while inflight_pipeline_calls() and now() < deadline:
