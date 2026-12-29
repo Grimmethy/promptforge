@@ -26,6 +26,7 @@ class FakeBroker:
         self.step_hold = 0.2
         self.current_step = None
         self.heartbeat_status = 200
+        self.raw_answer = None         # (status, bytes): answer these bytes as they are, e.g. an HTML error page
         broker = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -54,6 +55,14 @@ class FakeBroker:
             def do_POST(self):
                 body = self._body()
                 broker.requests.append(("POST", self.path, body))
+                if broker.raw_answer is not None:
+                    status, raw = broker.raw_answer
+                    self.send_response(status)
+                    self.send_header("Content-Type", "text/html")
+                    self.send_header("Content-Length", str(len(raw)))
+                    self.end_headers()
+                    self.wfile.write(raw)
+                    return
                 if self.path == "/api/gpu/acquire":
                     for step in broker.acquire_steps:
                         broker.current_step = step
@@ -157,6 +166,21 @@ class ClientTest(unittest.TestCase):
             with self.assertRaises(gpu_client.BrokerError) as c:
                 gpu_client.acquire("promptforge")
         self.assertIn("not reachable", str(c.exception))
+
+    def test_a_500_with_an_html_body_gets_a_reason_naming_the_broker_status_and_log(self):
+        self.broker.raw_answer = (500, b"<!DOCTYPE html><html><body><h1>Internal Server Error</h1></body></html>")
+        status, payload = gpu_client.forward("POST", "/api/gpu/yield", {})
+        self.assertEqual(status, 500)
+        self.assertIn("GPU broker", payload["error"])
+        self.assertIn("500", payload["error"])
+        self.assertIn("log", payload["error"])
+
+    def test_a_500_with_a_json_error_is_passed_on_unchanged(self):
+        self.broker.raw_answer = (500, json.dumps({"error": "the GPU is reserved by kaggleforge"}).encode())
+        self.assertEqual(gpu_client.forward("POST", "/api/gpu/yield", {}), (500, {"error": "the GPU is reserved by kaggleforge"}))
+
+    def test_a_200_is_passed_on_unchanged(self):
+        self.assertEqual(gpu_client.forward("POST", "/api/gpu/yield", {}), (200, {"yielded": True, "reason": "forge session ended"}))
 
     def test_on_step_sees_each_distinct_step_in_order_once_and_the_poller_stops(self):
         self.broker.acquire_steps = ["clearing the pipeline's model from the GPU…", "starting ComfyUI…"]
