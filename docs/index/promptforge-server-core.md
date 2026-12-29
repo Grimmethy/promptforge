@@ -6,7 +6,7 @@ Back to the [[doc/index/promptforge|repo map]].
 ## comfy
 
 - `server/core/comfy.py` -- It defines ComfyUI graph building, HTTP helpers, and a lease refresher with imports and constants.
-- `server/core/comfy_proc.py` -- It defines GPU coordination logic for starting ComfyUI, including lease management, VRAM checks, and Ollama eviction rules.
+- `server/core/comfy_proc.py` -- It defines GPU coordination logic for starting ComfyUI, including lease management and VRAM checks.
 
 ## gallery
 
@@ -17,7 +17,7 @@ Back to the [[doc/index/promptforge|repo map]].
 ## gpu
 
 - `server/core/gpu_client.py` -- A Python client for a GPU broker with acquire, heartbeat, release, and job-hold functions.
-- `server/core/gpu_session.py` -- It defines a GPU session manager that acquires a lease, evicts Ollama models, starts ComfyUI, and runs a keeper thread to maintain the lease.
+- `server/core/gpu_session.py` -- The file defines a Forge GPU session manager that exclusively controls the GPU for ComfyUI while blocking the Ollama pipeline.
 
 ## job
 
@@ -56,7 +56,7 @@ Back to the [[doc/index/promptforge|repo map]].
 - `server/core/rig.py` -- It defines a 14-joint 3D stick rig with bone lengths, depth priors, and functions to build, normalize, and constrain it.
 - `server/core/run_log.py` -- It defines a RunLog class for appending timing events to JSONL files and functions to summarize them.
 - `server/core/secondbrain.py` -- Read-only Second Brain integration that lists character notes and turns them into character specs.
-- `server/core/test_gpu_session.py` -- It defines a Base test class with mocked fixtures and a ComfyUpWaitTest class for gpu_session tests.
+- `server/core/test_gpu_session.py` -- It defines test classes and fixtures for gpu_session, including Base, PipelineYieldGuardEventTest, and ComfyUpWaitTest.
 - `server/core/themes.py` -- It defines Python functions to load, list, and resolve theme presets from a YAML data file.
 - `server/core/thumbs.py` -- It defines a thumb_rel helper, an _within path validator, and an ensure_thumb function that lazily generates cached WebP thumbnails.
 - `server/core/yaml_insert.py` -- A Python module implementing line-level text surgery to insert, update, or delete a single key in a YAML file while preserving comments.
