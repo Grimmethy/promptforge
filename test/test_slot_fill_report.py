@@ -225,5 +225,47 @@ class Command(unittest.TestCase):
             self.assertIn(word, readme)
 
 
+class MissingGallery(unittest.TestCase):
+    def fixture(self):
+        state, gal, out = tmp("st-"), tmp("gal-"), tmp("out-")
+        png(os.path.join(gal, "z1.png"))
+        write_manifest(state, [
+            {"status": "run-start", "at": "2026-11-12T09:00:00", "args": {}},
+            {"slug": "z", "role": "pose", "tag": "t", "status": "linked", "gallery": "gone.png", "seconds": 1, "at": "2026-11-12T09:01:00"},
+        ])
+        return state, gal, out
+
+    def test_a_missing_linked_picture_is_logged_with_its_path_slug_and_role(self):
+        state, gal, out = self.fixture()
+        with self.assertLogs(report.log.name, level="WARNING") as cm:
+            make(state, gal, out)
+        self.assertEqual(len(cm.records), 1)
+        msg = cm.records[0].getMessage()
+        self.assertIn("gone.png", msg)
+        self.assertIn("z", msg)
+        self.assertIn("pose", msg)
+
+    def test_a_missing_picture_name_is_carried_into_the_summary(self):
+        state, gal, out = self.fixture()
+        _, text = make(state, gal, out)
+        self.assertIn("## Pictures missing from the gallery (skipped)", text)
+        self.assertIn("- gone.png", text.split("## Pictures missing")[1])
+
+    def test_the_disk_line_counts_only_the_files_that_exist(self):
+        state, gal, out = world(n_a=3)
+        os.remove(os.path.join(gal, "a0.png"))
+        _, text = make(state, gal, out)
+        total = sum(os.path.getsize(os.path.join(gal, n)) for n in ("a1.png", "a2.png", "b0.png"))
+        self.assertIn("disk used by the new pictures: %.1f MB" % (total / 1048576.0), text)
+
+    def test_contact_sheet_with_only_a_missing_picture_writes_nothing_and_names_it(self):
+        gal = tmp("gal-")
+        dest = os.path.join(tmp("out-"), "z.jpg")
+        ok, miss = report.contact_sheet([("nowhere.png", "pose/t")], gal, dest)
+        self.assertFalse(ok)
+        self.assertEqual(miss, ["nowhere.png"])
+        self.assertFalse(os.path.exists(dest))
+
+
 if __name__ == "__main__":
     unittest.main()
