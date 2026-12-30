@@ -401,6 +401,41 @@ class YieldAndEndTests(Base):
         self.assertIn(("evict", ["qwen3.8:27b"]), self.calls)
 
 
+class EndTests(Base):
+    def test_end_releases_the_lease_and_stops_comfy(self):
+        self.begin()
+        self.calls.clear()
+        self.assertTrue(gs.end("released"))
+        self.assertFalse(os.path.exists(self.lease))          # the lease file is released
+        self.assertIn(("stop_comfy",), self.calls)           # and ComfyUI is stopped
+        self.assertIsNone(gs._session)
+        self.assertEqual(gs.last_end_reason, "released")
+
+    def test_end_without_stop_releases_the_lease_but_leaves_comfy_running(self):
+        self.begin()
+        self.calls.clear()
+        self.assertTrue(gs.end("released", stop_comfy=False))
+        self.assertFalse(os.path.exists(self.lease))
+        self.assertNotIn(("stop_comfy",), self.calls)
+
+    def test_touch_refreshes_activity_so_an_idle_limit_does_not_end_the_session(self):
+        self.begin()
+        gs._session["last_activity"] -= gs.SESSION_IDLE_S + 5
+        self.assertTrue(gs.touch("videoforge"))
+        self.assertEqual(gs.keeper_tick(), "refreshed")
+        self.assertIn("videoforge", gs._session["owners"])
+
+    def test_touch_without_a_session_reports_no_session(self):
+        self.assertFalse(gs.touch("videoforge"))
+
+    def test_max_duration_ends_an_idle_session_too(self):
+        self.begin()
+        gs._session["started"] -= gs.SESSION_MAX_S + 5
+        self.busy = False
+        self.assertEqual(gs.keeper_tick(), "ended:max-duration")
+        self.assertFalse(os.path.exists(self.lease))
+
+
 class SafetyTests(unittest.TestCase):
     def test_never_kills_a_listener_that_is_not_comfyui(self):
         with mock.patch("subprocess.run") as run, mock.patch("builtins.open", mock.mock_open(read_data=b"nginx\0-g\0daemon off\0")):
