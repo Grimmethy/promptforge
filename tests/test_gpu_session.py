@@ -436,6 +436,32 @@ class EndTests(Base):
         self.assertFalse(os.path.exists(self.lease))
 
 
+class SessionEndBranchTests(Base):
+    def test_begin_refuses_while_another_holder_has_a_fresh_lease(self):
+        with mock.patch.object(cp, "foreign_lease", return_value={"holder": "kaggleforge"}), \
+                mock.patch.object(cp, "foreign_lease_message", return_value="GPU held by kaggleforge"):
+            with self.assertRaises(gs.SessionError) as cm:
+                self.begin()
+        self.assertIn("kaggleforge", str(cm.exception))
+        self.assertEqual(self.calls, [])
+        self.assertFalse(os.path.exists(self.lease))
+        self.assertIsNone(gs._session)
+
+    def test_ending_a_session_leaves_another_holders_lease_in_place(self):
+        self.begin()
+        with open(self.lease, "w") as f:
+            json.dump({"holder": "pipeline", "family": "pipeline", "owner": "pipeline"}, f)
+        self.assertEqual(gs.keeper_tick(), "ended:pipeline-reclaimed")
+        with open(self.lease) as f:
+            self.assertEqual(json.load(f)["holder"], "pipeline")
+
+    def test_ending_for_a_reason_other_than_a_pipeline_request_records_no_guard_event(self):
+        gs._last_guard_event = {"actor": None, "reason": None, "at": None, "action": None}
+        self.begin()
+        self.assertTrue(gs.end("released"))
+        self.assertIsNone(gs.get_last_guard_event()["action"])
+
+
 class SafetyTests(unittest.TestCase):
     def test_never_kills_a_listener_that_is_not_comfyui(self):
         with mock.patch("subprocess.run") as run, mock.patch("builtins.open", mock.mock_open(read_data=b"nginx\0-g\0daemon off\0")):
