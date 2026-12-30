@@ -126,6 +126,19 @@ class FailureDetails(StartBase):
             cp.ensure_comfyui_ready(job_id="j")
         self.assertEqual(cm.exception.log_tail, [])
 
+    def test_unreasoned_unavailable_gets_default_reason_and_tail(self):
+        self.write_log(5)
+
+        def boom(gpu):
+            raise cp.ComfyUnavailable("no reason given")
+        cp.spawn_comfyui = boom
+        with self.assertRaises(cp.ComfyUnavailable) as cm:
+            cp.ensure_comfyui_ready(job_id="j")
+        exc = cm.exception
+        self.assertEqual(exc.reason, "unavailable")
+        self.assertEqual(exc.log_tail[-1].strip(), "line 4")
+        self.assertEqual(self.released, 1)
+
     def test_log_tail_lines_caps_at_n(self):
         self.write_log(100)
         self.assertEqual(len(cp._log_tail_lines(5)), 5)
@@ -209,6 +222,15 @@ class BackwardCompat(unittest.TestCase):
         self.assertEqual(str(exc), "x")
         self.assertIsInstance(exc, RuntimeError)
         self.assertEqual(exc.log_tail, [])
+
+
+class InitCopiesTail(unittest.TestCase):
+    def test_init_copies_log_tail(self):
+        src = ["a"]
+        exc = cp.ComfyUnavailable("x", reason="r", log_tail=src)
+        self.assertIsNot(exc.log_tail, src)
+        src.append("b")
+        self.assertEqual(exc.log_tail, ["a"])
 
 
 class Rewrap(StartBase):
