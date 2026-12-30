@@ -135,8 +135,8 @@ class ClientTest(unittest.TestCase):
         with mock.patch.dict(os.environ):
             os.environ.pop("GPU_BROKER_URL", None)
             self.assertEqual((gpu_client.enabled(), gpu_client.base_url()), (False, ""))
-            os.environ["GPU_BROKER_URL"] = "http://x:1/"
-            self.assertEqual((gpu_client.enabled(), gpu_client.base_url()), (True, "http://x:1"))
+            os.environ["GPU_BROKER_URL"] = "http://127.0.0.1:1/"
+            self.assertEqual((gpu_client.enabled(), gpu_client.base_url()), (True, "http://127.0.0.1:1"))
             os.environ["GPU_BROKER_URL"] = "   "
             self.assertEqual((gpu_client.enabled(), gpu_client.base_url()), (False, ""))
 
@@ -210,6 +210,31 @@ class ClientTest(unittest.TestCase):
         self.assertEqual(gpu_client.release(), {"ended": True, "comfy_up": False})
         self.assertEqual(gpu_client.yield_to_pipeline(), {"yielded": True, "reason": "forge session ended"})
         self.assertEqual(gpu_client.status()["active"], False)
+
+    def test_a_refusal_with_no_error_text_says_so_and_names_the_status(self):
+        self.broker.acquire_answer = (500, {})
+        with self.assertRaises(gpu_client.BrokerError) as c:
+            gpu_client.acquire("promptforge")
+        self.assertEqual((str(c.exception), c.exception.status), ("the GPU broker answered HTTP 500", 500))
+
+    def test_forward_turns_an_empty_error_on_a_refusal_into_a_reason_naming_the_log(self):
+        self.broker.raw_answer = (409, json.dumps({"error": ""}).encode())
+        status, payload = gpu_client.forward("POST", "/api/gpu/yield", {})
+        self.assertEqual(status, 409)
+        self.assertIn("409", payload["error"])
+        self.assertIn("log", payload["error"])
+
+    def test_forward_answers_503_with_the_reason_when_the_broker_is_unreachable(self):
+        with mock.patch.dict(os.environ, {"GPU_BROKER_URL": closed_port_url()}):
+            status, payload = gpu_client.forward("GET", "/api/gpu/status")
+        self.assertEqual(status, 503)
+        self.assertIn("not reachable", payload["error"])
+
+    def test_a_forwarded_acquire_waits_the_acquire_timeout_and_other_routes_wait_60s(self):
+        with mock.patch.object(gpu_client, "ACQUIRE_TIMEOUT_S", 123), mock.patch.object(gpu_client, "_call", return_value=(200, {})) as call:
+            gpu_client.forward("POST", "/api/gpu/acquire", {"owner": "promptforge"})
+            gpu_client.forward("POST", "/api/gpu/yield", {})
+        self.assertEqual([c.kwargs["timeout"] for c in call.call_args_list], [123, 60])
 
     # ---- job hold
     def test_a_held_job_sends_heartbeats_and_finishing_sends_a_last_one(self):
