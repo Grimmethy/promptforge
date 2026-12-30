@@ -10,5 +10,5 @@ Back to the [[doc/index/promptforge|repo map]].
 
 ## other
 
-- `server/app.py` -- It is a Python Flask backend file containing server code, imports, and route definitions.
+- `server/app.py` -- A Flask backend that serves static files and proxies GPU requests to a ComfyUI instance.
 <!-- wiki-index:end -->
