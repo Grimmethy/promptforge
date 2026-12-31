@@ -7,13 +7,13 @@ Back to the [[doc/index/promptforge|repo map]].
 
 - `tests/test_app_js_comfy_start.py` -- A Python unittest file verifying that web/app.js contains references to a start failure reason, log tail, and pipeline GPU guard.
 - `tests/test_batch_comfy_down.py` -- Tests POST /api/jobs/run behavior when ComfyUI is down, patched, and already up.
-- `tests/test_cf_cache.py` -- A Python test file containing unit tests for the mtime-based index cache in cf_characters.py.
-- `tests/test_comfy_proc_start.py` -- It contains Python unittest test classes for ComfyUI start bookkeeping behavior.
+- `tests/test_cf_cache.py` -- Tests for the mtime-based index cache in server/core/cf_characters.py.
+- `tests/test_comfy_proc_start.py` -- It contains Python unit tests for ComfyUI start bookkeeping including started-at tracking and failure handling.
 - `tests/test_evict_ollama.py` -- A Python test file that verifies the evict_ollama_models function sends concurrent unload requests to Ollama.
 - `tests/test_foreign_lease.py` -- Tests that PromptForge refuses fresh foreign GPU leases, takes over stale ones, and parses ISO timestamps.
 - `tests/test_gpu_claim.py` -- Tests for GPU claim logic including eviction, lease management, host RAM checks, and ComfyUI readiness.
-- `tests/test_gpu_client.py` -- A Python test file defining a fake HTTP broker and unit tests for a GPU client module.
-- `tests/test_gpu_session.py` -- The file contains Python unit tests for the Forge GPU session module.
+- `tests/test_gpu_client.py` -- A Python test file that tests a GPU client against a fake HTTP broker.
+- `tests/test_gpu_session.py` -- It contains Python unit tests for the Forge GPU session module.
 - `tests/test_gpu_wiring.py` -- The file contains Python unit tests for GPU session selection logic in comfy.py and GPU API routes.
 - `tests/test_krea2_defaults.py` -- Tests verify Krea 2 sampler defaults and SDXL unaffected behavior in resolve_job.
 - `tests/test_krea2_loras.py` -- A Python unittest file testing Krea 2 LoRA validation, trigger prefixing, and prompt building functions.
