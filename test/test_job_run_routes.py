@@ -74,12 +74,15 @@ class StartTest(RunBase):
         self.assertEqual(self.post("/api/jobs/run", {"hours": 2}).status_code, 202)
 
     def test_only_this_machine_may_start_or_stop(self):
+        refusal = "jobs can only be filed from this machine"
         self.file_job()
-        self.assertEqual(self.post("/api/jobs/run", {"hours": 2}, env=REMOTE).status_code, 403)
+        r = self.post("/api/jobs/run", {"hours": 2}, env=REMOTE)
+        self.assertEqual((r.status_code, r.get_json()["error"]), (403, refusal))
         r = self.client.post("/api/jobs/run", json={"hours": 2}, environ_overrides=LOCAL, headers={"X-Forwarded-For": "100.64.0.1"})
-        self.assertEqual(r.status_code, 403)
+        self.assertEqual((r.status_code, r.get_json()["error"]), (403, refusal))
         self.write("window-run.json", {"pid": os.getpid(), "phase": "rendering"})
-        self.assertEqual(self.post("/api/jobs/run/stop", env=REMOTE).status_code, 403)
+        r = self.post("/api/jobs/run/stop", env=REMOTE)
+        self.assertEqual((r.status_code, r.get_json()["error"]), (403, refusal))
         self.assertEqual((self.spawned, self.killed), ([], []))
 
 

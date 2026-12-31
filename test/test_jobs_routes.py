@@ -69,10 +69,10 @@ class AddTest(RoutesBase):
         self.assertEqual(r.status_code, 403)
         self.assertEqual(r.get_json()["error"], "jobs can only be filed from this machine")
         r = self.client.post("/api/jobs", json=spec(), environ_overrides=LOCAL, headers={"X-Forwarded-For": "100.64.0.1"})
-        self.assertEqual(r.status_code, 403)
+        self.assertEqual((r.status_code, r.get_json()["error"]), (403, "jobs can only be filed from this machine"))
         for header in ("Forwarded", "X-Real-IP"):
             r = self.client.post("/api/jobs", json=spec(), environ_overrides=LOCAL, headers={header: "x"})
-            self.assertEqual(r.status_code, 403, header)
+            self.assertEqual((r.status_code, r.get_json()["error"]), (403, "jobs can only be filed from this machine"), header)
         self.assertEqual(self.store.list(), [])
 
 
