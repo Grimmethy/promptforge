@@ -121,9 +121,19 @@ def _parse_until(until):
     return datetime.datetime.strptime(until, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc).timestamp()
 
 
-def run(store, pf, *, limit=0, requester=None, priority=None, dry_run=False, owner="job-queue", deliver=None, timings_path=None, sleep=time.sleep,
+def run(*args, **kwargs):
+    """Run the queue (see _run). Returns 1 when the GPU session could not be released, so a leaked session never looks like success."""
+    release = {}
+    code = _run(*args, release=release, **kwargs)
+    if release.get("error"):
+        return code or 1
+    return code
+
+
+def _run(store, pf, *, limit=0, requester=None, priority=None, dry_run=False, owner="job-queue", deliver=None, timings_path=None, sleep=time.sleep,
         now=time.time, wait=headroom.wait, out=print, until=None, stop_file=None, reasons=None,
-        run_log=None):
+        run_log=None, release=None):
+    release = {} if release is None else release
     try:
         until_ts = _parse_until(until)
     except (ValueError, TypeError):
@@ -226,9 +236,12 @@ def run(store, pf, *, limit=0, requester=None, priority=None, dry_run=False, own
             try:
                 t0 = now()
                 pf.gpu_release()
-                run_log.event("gpu_release", seconds=round(now() - t0, 3))
+                run_log.event("gpu_release", seconds=round(now() - t0, 3), ok=True)
             except Exception as exc:  # noqa: BLE001
-                out("could not release the GPU session: %s" % exc)
+                reason = str(exc)[:300] or exc.__class__.__name__
+                release["error"] = reason
+                run_log.event("gpu_release", seconds=round(now() - t0, 3), ok=False, error=reason)
+                out("could not release the GPU session: %s" % reason)
         try:
             os.unlink(pidfile)
         except OSError:
