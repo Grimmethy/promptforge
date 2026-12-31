@@ -17,6 +17,7 @@ async function statEntry(p) {
 }
 
 // Signature over every source plus the direct entries of any source directory.
+// The directory-child loop must stay sequential (or iterate results in index order) so lines stay sorted by name.
 async function computeSignature(sources) {
   const statPromises = sources.map(src => statEntry(src));
   const entries = await Promise.all(statPromises);
@@ -67,4 +68,4 @@ function createPresetsCache({ sources = [], load }) {
   return { get };
 }
 
-module.exports = { createPresetsCache };
+module.exports = { createPresetsCache, computeSignature };

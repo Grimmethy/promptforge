@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { createPresetsCache } = require('./presets-cache.js');
+const { createPresetsCache, computeSignature } = require('./presets-cache.js');
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'presets-cache-test-'));
 after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -98,4 +98,25 @@ test('cold failure rethrows and the next call retries', async () => {
   await assert.rejects(cache.get(), /boom/);
   fail = false;
   assert.deepEqual(await cache.get(), { x: 1 });
+});
+
+test('directory signature is independent of creation order', async () => {
+  const dirA = path.join(root, 'order-a');
+  const dirB = path.join(root, 'order-b');
+  fs.mkdirSync(dirA);
+  fs.mkdirSync(dirB);
+  for (const n of ['a', 'b', 'c']) fs.writeFileSync(path.join(dirA, n), n);
+  for (const n of ['c', 'b', 'a']) fs.writeFileSync(path.join(dirB, n), n);
+
+  const childNames = async (dir) => {
+    const sig = await computeSignature([dir]);
+    const lines = Array.isArray(sig) ? sig : sig.split('\n');
+    return lines.slice(1).map((l) => path.basename(l.split('|')[0]));
+  };
+
+  const a = await childNames(dirA);
+  const b = await childNames(dirB);
+  assert.deepEqual(a, b);
+  assert.deepEqual(a, ['a', 'b', 'c']);
+  assert.deepEqual(a, [...a].sort());
 });
