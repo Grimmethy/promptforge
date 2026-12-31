@@ -139,6 +139,34 @@ class PipelineYieldGuardEventTest(Base):
         self.assertEqual(ev["reason"], "pipeline-requested")
 
 
+class StatusReadyIsJsonSafeTest(Base):
+    """status() must report the live 'ready' Event as a bool, so the dict survives json round-trips."""
+
+    def _status_with_session(self, ready_event):
+        gs._session = {"ready": ready_event, "owners": ["test-owner"], "last_activity": time.time(),
+                       "started_iso": "2026-01-01T00:00:00", "failed": None}
+        with mock.patch.object(cp, "comfy_up", return_value=False), \
+                mock.patch.object(cp, "gpu_inventory", return_value=[]), \
+                mock.patch.object(cp, "ollama_models_on_gpu", return_value=[]):
+            return gs.status()
+
+    def test_ready_is_bool_and_key_present_when_event_not_set(self):
+        s = self._status_with_session(threading.Event())
+        self.assertTrue(s["active"])
+        self.assertIn("ready", s["session"])
+        self.assertIsInstance(s["session"]["ready"], bool)
+        self.assertIs(s["session"]["ready"], False)
+        self.assertNotIsInstance(s["session"]["ready"], threading.Event)
+
+    def test_ready_is_bool_true_when_event_set_and_json_round_trip_succeeds(self):
+        ev = threading.Event()
+        ev.set()
+        s = self._status_with_session(ev)
+        clone = json.loads(json.dumps(s))
+        self.assertIsInstance(clone["session"]["ready"], bool)
+        self.assertIs(clone["session"]["ready"], True)
+
+
 class ComfyUpWaitTest(Base):
     """Tests for the wait-for-ComfyUI logic in begin()."""
 
