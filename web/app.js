@@ -557,11 +557,21 @@ function dashSelect(opts, val, on) {
 
 function charCard(c, i) {
   normalizeChar(c);
+  // Send-to-chat: the destination is injected via state.chatSender (null until one is wired).
+  const chatMsg = el('span', { class: 'muted', style: 'font-size:10px' }, '');
+  const chatBtn = el('button', { class: 'small', title: 'Send this character to chat', onclick: () => {
+    let r;
+    try { r = sendCharacterToChat(c, state.chatSender || null); }
+    catch (err) { r = { ok: false, reason: 'send failed: ' + err.message }; }
+    chatMsg.textContent = r.ok ? 'sent to chat' : r.reason;
+  } }, 'Send to chat');
   const setSrc = s => { c.source = s; renderChars(); schedulePreview(); };
   const hd = el('div', { class: 'hd' }, [
     el('span', { class: 'tag ' + (i === 0 ? 'A' : 'B') }, i === 0 ? 'A · left' : 'B · right'),
     el('div', { class: 'seg' }, ['preset', 'secondbrain', 'custom'].map(s =>
       el('button', { class: c.source === s ? 'on' : '', onclick: () => setSrc(s) }, s === 'secondbrain' ? 'SB' : s))),
+    chatBtn,
+    chatMsg,
     el('span', { style: 'flex:1' }),
     el('button', { class: 'x', onclick: () => { state.chars.splice(i, 1); renderChars(); schedulePreview(); } }, '✕'),
   ]);
