@@ -135,8 +135,8 @@ class ClientTest(unittest.TestCase):
         with mock.patch.dict(os.environ):
             os.environ.pop("GPU_BROKER_URL", None)
             self.assertEqual((gpu_client.enabled(), gpu_client.base_url()), (False, ""))
-            os.environ["GPU_BROKER_URL"] = "http://x:1/"
-            self.assertEqual((gpu_client.enabled(), gpu_client.base_url()), (True, "http://x:1"))
+            os.environ["GPU_BROKER_URL"] = "http://127.0.0.1:1/"
+            self.assertEqual((gpu_client.enabled(), gpu_client.base_url()), (True, "http://127.0.0.1:1"))
             os.environ["GPU_BROKER_URL"] = "   "
             self.assertEqual((gpu_client.enabled(), gpu_client.base_url()), (False, ""))
 
@@ -191,6 +191,8 @@ class ClientTest(unittest.TestCase):
         self.assertGreaterEqual(polls, 2)
         time.sleep(0.2)
         self.assertEqual(self.broker.count("GET", "/api/gpu/status"), polls)
+        # assert the poller thread has stopped
+        self.assertEqual([t for t in threading.enumerate() if t.name == "gpu-broker-steps"], [])
 
     def test_an_on_step_that_raises_does_not_break_the_acquire(self):
         self.broker.acquire_steps = ["starting ComfyUI…"]
@@ -210,6 +212,79 @@ class ClientTest(unittest.TestCase):
         self.assertEqual(gpu_client.release(), {"ended": True, "comfy_up": False})
         self.assertEqual(gpu_client.yield_to_pipeline(), {"yielded": True, "reason": "forge session ended"})
         self.assertEqual(gpu_client.status()["active"], False)
+
+    def test_a_refusal_with_no_error_text_says_so_and_names_the_status(self):
+        self.broker.acquire_answer = (500, {})
+        with self.assertRaises(gpu_client.BrokerError) as c:
+            gpu_client.acquire("promptforge")
+        self.assertEqual((str(c.exception), c.exception.status), ("the GPU broker answered HTTP 500", 500))
+
+    def test_forward_turns_an_empty_error_on_a_refusal_into_a_reason_naming_the_log(self):
+        self.broker.raw_answer = (409, json.dumps({"error": ""}).encode())
+        status, payload = gpu_client.forward("POST", "/api/gpu/yield", {})
+        self.assertEqual(status, 409)
+        self.assertIn("409", payload["error"])
+        self.assertIn("log", payload["error"])
+
+    def test_forward_answers_503_with_the_reason_when_the_broker_is_unreachable(self):
+        with mock.patch.dict(os.environ, {"GPU_BROKER_URL": closed_port_url()}):
+            status, payload = gpu_client.forward("GET", "/api/gpu/status")
+        self.assertEqual(status, 503)
+        self.assertIn("not reachable", payload["error"])
+
+    def test_a_forwarded_acquire_waits_the_acquire_timeout_and_other_routes_wait_60s(self):
+        with mock.patch.object(gpu_client, "ACQUIRE_TIMEOUT_S", 123), mock.patch.object(gpu_client, "_call", return_value=(200, {})) as call:
+            gpu_client.forward("POST", "/api/gpu/acquire", {"owner": "promptforge"})
+            gpu_client.forward("POST", "/api/gpu/yield", {})
+        self.assertEqual([c.kwargs["timeout"] for c in call.call_args_list], [123, 60])
+
+    # ---- mutant-killing tests for changed behaviors
+    def test_acquire_excludes_empty_card_from_payload(self):
+        """Pin: card field is omitted when empty, not sent as empty string."""
+        gpu_client.acquire("promptforge", card="")
+        payload = self.broker.requests[-1][2]
+        self.assertNotIn("card", payload)
+
+    def test_acquire_includes_card_when_truthy(self):
+        """Pin: card field is included when provided."""
+        gpu_client.acquire("promptforge", card="3090")
+        payload = self.broker.requests[-1][2]
+        self.assertEqual(payload.get("card"), "3090")
+
+    def test_forward_uses_acquire_timeout_for_acquire_path(self):
+        """Pin: /acquire path uses ACQUIRE_TIMEOUT_S, not the default 60s."""
+        with mock.patch.object(gpu_client, "ACQUIRE_TIMEOUT_S", 42), \
+             mock.patch.object(gpu_client, "_call", return_value=(200, {})) as call:
+            gpu_client.forward("POST", "/api/gpu/acquire", {"owner": "test"})
+        self.assertEqual(call.call_args_list[0].kwargs["timeout"], 42)
+
+    def test_forward_uses_60s_timeout_for_non_acquire_paths(self):
+        """Pin: non-acquire paths use 60s timeout, not ACQUIRE_TIMEOUT_S."""
+        with mock.patch.object(gpu_client, "ACQUIRE_TIMEOUT_S", 999), \
+             mock.patch.object(gpu_client, "_call", return_value=(200, {})) as call:
+            gpu_client.forward("POST", "/api/gpu/heartbeat", {})
+        self.assertEqual(call.call_args_list[0].kwargs["timeout"], 60)
+
+    def test_forward_rewrites_empty_error_with_status_and_log(self):
+        """Pin: empty error text is rewritten to include HTTP status and log name."""
+        self.broker.raw_answer = (409, json.dumps({"error": ""}).encode())
+        status, payload = gpu_client.forward("POST", "/api/gpu/yield", {})
+        self.assertIn("409", payload["error"])
+        self.assertIn("log", payload["error"])
+
+    def test_forward_passes_through_non_empty_error_unchanged(self):
+        """Pin: non-empty error text is not rewritten."""
+        self.broker.raw_answer = (500, json.dumps({"error": "real error"}).encode())
+        status, payload = gpu_client.forward("POST", "/api/gpu/yield", {})
+        self.assertEqual(payload["error"], "real error")
+
+    def test_poller_thread_name_is_gpu_broker_steps(self):
+        """Pin: poller thread is named 'gpu-broker-steps' so tests can detect it."""
+        self.broker.acquire_steps = ["step1"]
+        seen = []
+        gpu_client.acquire("promptforge", on_step=seen.append)
+        poller_threads = [t for t in threading.enumerate() if t.name == "gpu-broker-steps"]
+        self.assertEqual(len(poller_threads), 1)
 
     # ---- job hold
     def test_a_held_job_sends_heartbeats_and_finishing_sends_a_last_one(self):
