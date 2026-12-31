@@ -4,7 +4,7 @@ A fresh generation records its characters in the sidecar (`spec.characters[].nam
 carries `regenerate: true` and `source: "<name>-a-colour-9ed2da.png"`, so the character is guessed from that file name and marked guessed.
 
   resolve(raw, names)      pure: raw = {"names": [...], "source": str}, names = {normalised name: display name} -> [{"name", "guessed"}]
-  raw_for(sidecar_path)    reads one sidecar through a cache keyed by its mtime (a sidecar is read once until it changes; nothing scans the gallery)
+  raw_for(sidecar_path)    reads one sidecar through a cache keyed by its (mtime_ns, size) (a sidecar is read once until it changes; nothing scans the gallery)
 
 Matching ignores case, spaces, dashes and underscores ("Lucky_the_Pocket_Gnome" = "lucky the pocket gnome"). A source prefix that is not a whole
 character name matches when it is the start of exactly one character name and at least four letters long (the file name "lucky-a-1.png" is Lucky the Pocket Gnome).
@@ -16,7 +16,7 @@ import re
 import threading
 
 _lock = threading.Lock()
-_cache = {}                       # sidecar path -> (mtime, raw)
+_cache = {}                       # sidecar path -> ((mtime_ns, size), raw)
 _SEGMENT_STOP = re.compile(r"^(?:[a-z]|[0-9a-f]{6,8})$")
 
 
@@ -66,14 +66,15 @@ def resolve(raw, names):
 
 def raw_for(sidecar_path):
     """{"names": [...], "source": str, "links": int, "linkList": [{"name", "role"}]} for a sidecar file; empty values when it is missing or unreadable.
-    Cached by mtime. linkList feeds the tile badge ("-> Name . role")."""
+    Cached by (mtime_ns, size). linkList feeds the tile badge ("-> Name . role")."""
     try:
-        mtime = os.path.getmtime(sidecar_path)
+        st = os.stat(sidecar_path)
+        key = (st.st_mtime_ns, st.st_size)
     except OSError:
         return {"names": [], "source": "", "links": 0, "linkList": []}
     with _lock:
         hit = _cache.get(sidecar_path)
-        if hit and hit[0] == mtime:
+        if hit and hit[0] == key:
             return hit[1]
     try:
         with open(sidecar_path, encoding="utf-8") as fh:
@@ -89,7 +90,7 @@ def raw_for(sidecar_path):
            "linkList": [{"name": l.get("name") or l.get("slug") or "", "role": l.get("role") or ""} for l in links if isinstance(l, dict)]
            if isinstance(links, list) else []}
     with _lock:
-        _cache[sidecar_path] = (mtime, raw)
+        _cache[sidecar_path] = (key, raw)
     return raw
 
 

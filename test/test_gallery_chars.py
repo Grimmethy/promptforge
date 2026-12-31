@@ -70,6 +70,32 @@ class ResolveTest(unittest.TestCase):
         self.assertEqual(G._source_prefixes("ettercap-abcdef.png"), ["ettercap"])
 
 
+class RawForCacheTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self.tmp.name, "sidecar.json")
+        G.clear()
+
+    def tearDown(self):
+        G.clear()
+        self.tmp.cleanup()
+
+    def test_missing_sidecar_gives_the_empty_raw_dict(self):
+        self.assertEqual(G.raw_for(os.path.join(self.tmp.name, "nope.json")),
+                         {"names": [], "source": "", "links": 0, "linkList": []})
+
+    def test_rewritten_sidecar_with_restored_mtime_returns_new_content(self):
+        with open(self.path, "w", encoding="utf-8") as fh:
+            json.dump({"spec": {"characters": [{"name": "Ettercap"}]}}, fh)
+        os.utime(self.path, (1_700_000_000, 1_700_000_000))
+        self.assertEqual(G.raw_for(self.path)["names"], ["Ettercap"])
+        original = os.stat(self.path)
+        with open(self.path, "w", encoding="utf-8") as fh:
+            json.dump({"spec": {"characters": [{"name": "Drider Queen"}]}}, fh)
+        os.utime(self.path, ns=(original.st_atime_ns, original.st_mtime_ns))
+        self.assertEqual(G.raw_for(self.path)["names"], ["Drider Queen"])
+
+
 class GalleryRoutesTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
