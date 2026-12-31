@@ -20,6 +20,7 @@ Where it looks (first match wins):
 Characters with no `## Keywords` block are not listed: there is nothing to render yet.
 """
 
+import logging
 import os
 import re
 import threading
@@ -27,6 +28,8 @@ import threading
 import yaml
 
 _REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+log = logging.getLogger(__name__)
 
 
 def _root():
@@ -59,8 +62,8 @@ def _split(text):
         if end != -1:
             try:
                 meta = yaml.safe_load(text[3:end]) or {}
-            except yaml.YAMLError:
-                meta = {}
+            except yaml.YAMLError as exc:
+                meta = {"_parse_error": str(exc)}
             return (meta if isinstance(meta, dict) else {}), text[end + 4:]
     return {}, text
 
@@ -94,6 +97,9 @@ def _load(path):
             meta, body = _split(fh.read())
     except OSError:
         return {}
+    parse_error = meta.pop("_parse_error", None)
+    if parse_error is not None:
+        log.warning("CharacterForge frontmatter parse error in %s: %s", path, parse_error)
     slug = os.path.splitext(os.path.basename(path))[0]
     outfit = meta.get("default_outfit")
     out = {"name": meta.get("name") or slug.replace("_", " "), "weight": _weight(meta.get("weight")),
