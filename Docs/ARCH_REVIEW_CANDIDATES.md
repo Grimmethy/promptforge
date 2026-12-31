@@ -132,7 +132,7 @@ Solution:
 Add a new public function `load_themes()` to `server/core/data.py` that encapsulates the current theme loading behavior:
 
 1. Load the base themes YAML from `os.path.join(DATA_DIR, 'themes.yaml')` using the existing `_load_yaml` helper.
-2. Load the NSFW overlay from the relative path `'themes'` using the existing `_load_overlay` helper (which handles the NSFW toggle and file-absence cases).
+2. Load the NSFW overlay from the relative path `'themes.yaml'` using the existing `_load_overlay` helper (which handles the NSFW toggle and file-absence cases). Note: `load_themes()` already calls `_load_overlay("themes.yaml")`, so this path needs no code change; the earlier `'themes'` path was a doc error.
 3. Merge the overlay onto the base using the existing `_deep_merge` helper.
 4. Return the merged dict.
 
