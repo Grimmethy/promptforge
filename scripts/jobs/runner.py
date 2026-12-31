@@ -151,7 +151,7 @@ def run(store, pf, *, limit=0, requester=None, priority=None, dry_run=False, own
         fh.write("%d\n" % os.getpid())
     st = {"pictures": 0, "jobs_done": 0, "jobs_failed": 0, "current": None}
     run_log = run_log or run_log_mod.RunLog(store.root, now=now, out=out)
-    code, acquired = 0, False
+    code, acquired, attempted = 0, False, False
 
     def beat():
         _write_json(heartbeat, {"pid": os.getpid(), "at": _iso(now()), "pictures": st["pictures"], "jobs_done": st["jobs_done"],
@@ -162,6 +162,7 @@ def run(store, pf, *, limit=0, requester=None, priority=None, dry_run=False, own
             store.set_state(rec["id"], "queued")
         try:
             t0 = now()
+            attempted = True
             pf.gpu_acquire(owner)
             acquired = True
             run_log.event("gpu_acquire", seconds=round(now() - t0, 3))
@@ -222,7 +223,7 @@ def run(store, pf, *, limit=0, requester=None, priority=None, dry_run=False, own
                 pass
         raise
     finally:
-        if acquired:
+        if attempted:
             try:
                 t0 = now()
                 pf.gpu_release()
