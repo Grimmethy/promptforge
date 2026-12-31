@@ -18,9 +18,9 @@ VALID = {
     "height": 768,
     "steps": 20,
     "cfg": 4.5,
-    "weights": {"subject": 1.0},
-    "slots": {"subject": "main subject"},
-    "template": "a watercolor painting of {subject}",
+    "loras": [{"name": "test.safetensors", "weight": 1.0, "trigger": "test_trigger"}],
+    "slots": ["subject"],
+    "prompt_template": "a watercolor painting of {subject}",
 }
 
 
@@ -49,8 +49,13 @@ class ValidateRecipeTest(unittest.TestCase):
     def test_cfg_31_is_rejected(self):
         self._assert_problem(_with(cfg=31), "cfg")
 
-    def test_weight_3_is_rejected(self):
-        self._assert_problem(_with(weights={"subject": 3}), "subject")
+    def test_lora_weight_3_is_rejected(self):
+        doc = copy.deepcopy(VALID)
+        doc["loras"][0]["weight"] = 3
+        problems = recipes.validate_recipe(doc)
+        self.assertTrue(problems, "expected a problem")
+        self.assertTrue(any("lora[0]" in p for p in problems),
+                        f"no problem mentions lora[0]: {problems}")
 
     def test_non_krea2_engine_is_rejected(self):
         self._assert_problem(_with(engine="sd15"), "engine")
@@ -59,11 +64,13 @@ class ValidateRecipeTest(unittest.TestCase):
         self._assert_problem(_with(name="Bad Name!"), "slug")
 
     def test_template_placeholder_missing_from_slots_is_rejected(self):
-        self._assert_problem(
-            _with(template="a watercolor of {subject} in {setting}"), "setting")
+        doc = copy.deepcopy(VALID)
+        doc["prompt_template"] = "a watercolor of {subject} in {setting}"
+        self._assert_problem(doc, "setting")
 
     def test_slot_unused_in_template_is_rejected(self):
-        doc = _with(slots={"subject": "x", "extra": "y"})
+        doc = copy.deepcopy(VALID)
+        doc["slots"] = ["subject", "extra"]
         self._assert_problem(doc, "extra")
 
 

@@ -1,0 +1,32 @@
+name: triple-exposure-watercolor
+source:
+  url: https://tungsten.run/post/MehM6T3Tg3Y3fKNc
+  author: Sam-C.
+  retrieved_at: 2026-10-30
+engine: krea2
+model: krea2:krea2_turbo_int8_convrot.safetensors
+loras:
+  - name: tripleexposure.safetensors
+    weight: 1.0
+    trigger: TripleExposureRK
+  - name: Watercolor + Bright Ink--Krea2--trigger_is_bb_style_watercolor.safetensors
+    weight: 1.0
+    trigger: bb_style watercolor
+sampler: euler
+scheduler: simple
+steps: 8
+cfg: 1.0
+width: 1168
+height: 1536
+slots:
+  - character
+  - scene
+  - palette
+prompt_template: "a whimsical digital color pencil illustration of {character}. the image is a surreal triple exposure collage: a large closeup portrait, a profile and a small full-body figure of the same character, blended with {scene}. the colors are {palette}, with ink splashes and smoke dissolving the edges. ambient occlusion, best quality, masterpiece."
+example:
+  seed: 6977909345
+  prompt: "a whimsical digital color pencil illustration of a fox in a red coat. the image is a surreal triple exposure collage: a large closeup portrait, a profile and a small full-body figure of the same character, blended with a snowy mountain village at dusk. the colors are muted teal and amber, with ink splashes and smoke dissolving the edges. ambient occlusion, best quality, masterpiece."
+licenses:
+  - Krea 2 Community License (read the real terms before commercial use)
+  - LoRA licences: see their Civitai pages
+notes: "Source used a fine-tune called IntoRealism Krea 2 Flash V2; this recipe uses the installed base model krea2_turbo_int8_convrot.safetensors instead."

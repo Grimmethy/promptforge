@@ -19,8 +19,7 @@ ENGINE = "krea2"
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 PLACEHOLDER_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
-REQUIRED_KEYS = ("name", "engine", "width", "height", "steps", "cfg",
-                 "weights", "slots", "template")
+REQUIRED_KEYS = ("name", "engine", "width", "height", "steps", "cfg", "slots")
 
 
 def recipes_dir():
@@ -118,27 +117,46 @@ def validate_recipe(doc):
     if not _is_number(cfg) or not 0 <= cfg <= 30:
         problems.append(f"cfg {cfg!r} must be a number within 0..30")
 
-    weights = doc["weights"]
-    if not isinstance(weights, dict):
-        problems.append("weights must be a mapping of slot name to number")
-    else:
-        for wname, w in weights.items():
-            if not _is_number(w) or not -2 <= w <= 2:
-                problems.append(f"weight '{wname}' {w!r} must be a number within -2..2")
+    loras = doc.get("loras")
+    if loras is not None:
+        if not isinstance(loras, list):
+            problems.append("loras must be a list")
+        else:
+            for i, lora in enumerate(loras):
+                if not isinstance(lora, dict):
+                    problems.append(f"lora[{i}] must be a mapping")
+                    continue
+                if "name" not in lora:
+                    problems.append(f"lora[{i}] missing 'name'")
+                if "weight" not in lora:
+                    problems.append(f"lora[{i}] missing 'weight'")
+                elif not _is_number(lora["weight"]) or not -2 <= lora["weight"] <= 2:
+                    problems.append(f"lora[{i}] weight {lora['weight']!r} must be a number within -2..2")
+                if "trigger" not in lora:
+                    problems.append(f"lora[{i}] missing 'trigger'")
 
     slots = doc["slots"]
-    template = doc["template"]
-    if not isinstance(slots, dict):
-        problems.append("slots must be a mapping")
-        slots = {}
+    template = doc.get("prompt_template") or doc.get("template") or ""
     if not isinstance(template, str):
         problems.append("template must be a string")
         template = ""
 
+    if isinstance(slots, list):
+        if not all(isinstance(s, str) for s in slots):
+            problems.append("slots must be a list of strings or a mapping")
+            slot_names = set()
+        else:
+            slot_names = set(slots)
+    elif isinstance(slots, dict):
+        slot_names = set(slots.keys())
+    else:
+        problems.append("slots must be a mapping or a list of strings")
+        slot_names = set()
+
     used = set(PLACEHOLDER_RE.findall(template))
-    for slot in sorted(used - set(slots)):
+    for slot in sorted(used - slot_names):
         problems.append(f"template placeholder '{{{slot}}}' is missing from slots")
-    for slot in sorted(set(slots) - used):
+    for slot in sorted(slot_names - used):
         problems.append(f"slot '{slot}' is not used in the template")
     return problems
 
@@ -178,7 +196,7 @@ def render_prompt(recipe, values):
     Raises ValueError naming every slot that has no value.
     """
     values = values or {}
-    template = recipe.get("template", "") if isinstance(recipe, dict) else ""
+    template = recipe.get("prompt_template") or recipe.get("template", "") if isinstance(recipe, dict) else ""
     missing = []
 
     def _sub(m):
