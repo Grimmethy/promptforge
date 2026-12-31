@@ -26,12 +26,9 @@ FAIL_STOP = 3                # jobs failing in a row that stop the run
 
 class JobPF(PFClient):
     def models(self):
-        """The model names ComfyUI lists (GET /api/comfy/status). [] when the call fails or ComfyUI is not up yet."""
-        try:
-            names = self._call("/api/comfy/status", timeout=10).get("checkpoints") or []
-            return [n for n in names if isinstance(n, str)]
-        except Exception:  # noqa: BLE001 - an unknown list just skips the check
-            return []
+        """The model names ComfyUI lists (GET /api/comfy/status). Raises when the call fails or ComfyUI is not up yet, so run() stops instead of skipping the model check."""
+        names = self._call("/api/comfy/status", timeout=10).get("checkpoints") or []
+        return [n for n in names if isinstance(n, str)]
 
 
 def format_seconds(n):
