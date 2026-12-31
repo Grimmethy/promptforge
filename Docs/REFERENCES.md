@@ -9,6 +9,12 @@ only picks up leads whose "Relevant to" tag is exactly `promptforge` (this repo'
 
     | [org/repo](https://github.com/org/repo) | github | what it is | promptforge -- why it matters here | lead |
 
+## Date sensitivity
+
+Any "latest" version, release date or URL in a lead must be checked against the current real date at run time and not assumed plausible. An earlier date is never treated as "now". This section is a rule, not a lead, and carries no `promptforge` tag.
+
+Source: brain dump entry `bd-1795044359132-date-sensitivity`.
+
 ## References
 
 ### [adieyal/sd-dynamic-prompts](https://github.com/adieyal/sd-dynamic-prompts)
