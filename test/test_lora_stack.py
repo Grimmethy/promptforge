@@ -1,5 +1,6 @@
 """LoRA stacks for the SDXL / Illustrious path: data/loras.json, server/core/loras.py, the LoraLoader chain in comfy.build_graph, the app's
 validation and GET /api/loras. Temp folders only (PROMPTFORGE_LORAS_DIR), no ComfyUI, no GPU, no network (python3 -m unittest test.test_lora_stack)."""
+import copy
 import json
 import os
 import sys
@@ -161,6 +162,41 @@ class GraphTest(unittest.TestCase):
         self.assertEqual(g["11"]["inputs"]["model"], ["60", 0])
         self.assertEqual(g["11"]["inputs"]["positive"], ["42", 0])
         self.assertEqual(g["42"]["inputs"]["positive"], ["6", 0])
+
+    def test_building_a_graph_never_changes_the_job_it_is_given(self):
+        stack = [{"name": "a.safetensors", "weight": 0.5, "trigger": "TRIG"}]
+        for name, job in self.fx["jobs"].items():
+            for variant in (dict(job), dict(job, loras=[]), dict(job, loras=stack)):
+                before = copy.deepcopy(variant)
+                comfy.build_graph(variant)
+                self.assertEqual(variant, before, name)
+        self.assertEqual(stack, [{"name": "a.safetensors", "weight": 0.5, "trigger": "TRIG"}])
+
+    def test_the_repair_graph_never_changes_the_job_it_is_given(self):
+        stack = [{"name": "a.safetensors", "weight": 0.5, "trigger": "TRIG"}]
+        for name, job in self.fx["jobs"].items():
+            repair = dict(job, image_name="sprite.png", denoise=0.5, loras=copy.deepcopy(stack))
+            before = copy.deepcopy(repair)
+            comfy.build_repair_graph(repair)
+            self.assertEqual(repair, before, name)
+
+    def test_three_job_shapes_give_the_same_graph_in_either_order(self):
+        stack = [{"name": "a.safetensors", "weight": 0.5, "trigger": "TRIG"}]
+        shapes = {
+            "plain": lambda job: job,
+            "empty": lambda job: dict(job, loras=[]),
+            "stack": lambda job: dict(job, loras=copy.deepcopy(stack)),
+        }
+
+        def build(name, shape):
+            job = json.loads(json.dumps(self.fx["jobs"][name]))   # a fresh job on every call
+            return json.loads(json.dumps(comfy.build_graph(shapes[shape](job))))
+
+        for name in self.fx["jobs"]:
+            forward = {s: build(name, s) for s in ("plain", "empty", "stack")}
+            reverse = {s: build(name, s) for s in ("stack", "empty", "plain")}
+            for s in shapes:
+                self.assertEqual(forward[s], reverse[s], (name, s))
 
 
 class AppTest(unittest.TestCase):
