@@ -16,6 +16,29 @@ async function statEntry(p) {
   }
 }
 
+// How many times a directory is re-read when its name list changes while its entries are being stat'd.
+const SNAPSHOT_READ_ATTEMPTS = 3;
+
+// Stat the direct entries of one directory as a single snapshot: read the names, stat each one, then
+// read the names again. If the name list changed during the stats, read and stat again, up to
+// SNAPSHOT_READ_ATTEMPTS, then accept the last result.
+async function snapshotDirectoryLines(src) {
+  let lines = [];
+  for (let attempt = 1; attempt <= SNAPSHOT_READ_ATTEMPTS; attempt++) {
+    const dirBefore = (await statEntry(src)).line;
+    const before = (await fs.promises.readdir(src)).sort();
+    lines = [dirBefore];
+    for (const name of before) {
+      lines.push((await statEntry(path.join(src, name))).line);
+    }
+    const after = (await fs.promises.readdir(src)).sort();
+    const dirAfter = (await statEntry(src)).line;
+    const sameNames = before.length === after.length && before.every((name, i) => name === after[i]);
+    if (sameNames && dirBefore === dirAfter) return lines;
+  }
+  return lines;
+}
+
 // Signature over every source plus the direct entries of any source directory.
 async function computeSignature(sources) {
   const statPromises = sources.map(src => statEntry(src));
@@ -24,12 +47,10 @@ async function computeSignature(sources) {
   for (let i = 0; i < sources.length; i++) {
     const src = sources[i];
     const entry = entries[i];
-    lines.push(entry.line);
     if (entry.isDir) {
-      const names = (await fs.promises.readdir(src)).sort();
-      for (const name of names) {
-        lines.push((await statEntry(path.join(src, name))).line);
-      }
+      lines.push(...(await snapshotDirectoryLines(src)));
+    } else {
+      lines.push(entry.line);
     }
   }
   return lines.join('\n');

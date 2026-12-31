@@ -99,3 +99,37 @@ test('cold failure rethrows and the next call retries', async () => {
   fail = false;
   assert.deepEqual(await cache.get(), { x: 1 });
 });
+
+test('a directory that changes between its reads is re-read before the signature is used', async () => {
+  const dir = path.join(root, 'snap-dir');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'a.json'), '{}');
+
+  // Add a file right after the first directory read, so the first listing is stale.
+  const realReaddir = fs.promises.readdir;
+  let injected = false;
+  fs.promises.readdir = async (...args) => {
+    const names = await realReaddir.apply(fs.promises, args);
+    if (!injected) {
+      injected = true;
+      fs.writeFileSync(path.join(dir, 'b.json'), '{}');
+    }
+    return names;
+  };
+
+  let calls = 0;
+  const cache = createPresetsCache({
+    sources: [dir],
+    load: async () => {
+      calls += 1;
+      return fs.readdirSync(dir).sort();
+    },
+  });
+  try {
+    assert.deepEqual(await cache.get(), ['a.json', 'b.json']);
+    assert.deepEqual(await cache.get(), ['a.json', 'b.json']);
+  } finally {
+    fs.promises.readdir = realReaddir;
+  }
+  assert.equal(calls, 1);
+});
