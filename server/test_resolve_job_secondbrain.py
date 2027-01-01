@@ -60,5 +60,39 @@ class ResolveJobSecondbrainTests(unittest.TestCase):
         self.assertIn("Zed Otter", str(ctx.exception))
 
 
+    def test_lookup_uses_exact_character_name(self):
+        with mock.patch.object(app_mod.secondbrain, "get_character",
+                               return_value={"name": "Mira", "base": "x"}) as gc, \
+             mock.patch.object(app_mod.assemble, "character_segment", return_value=("x", "")):
+            app_mod.resolve_job(_spec("Mira"))
+        gc.assert_called_once_with("Mira")
+
+    def test_segment_is_saved_to_char_segments_exactly(self):
+        note = {"name": "Mira", "base": "red hair"}
+        with mock.patch.object(app_mod.secondbrain, "get_character", return_value=note), \
+             mock.patch.object(app_mod.assemble, "character_segment", return_value=("SEG-RED", "")):
+            job = app_mod.resolve_job(_spec("Mira"))
+        self.assertEqual(job["char_segments"][0]["segment"], "SEG-RED")
+
+    def test_missing_note_on_second_character_raises_exact_message(self):
+        spec = {"model": "stub-model.safetensors", "characters": [
+            {"source": "library", "name": "Ann", "text": "blue hair"},
+            {"source": "secondbrain", "name": "Zed Otter", "text": ""}]}
+        with mock.patch.object(app_mod.secondbrain, "get_character", return_value={}), \
+             mock.patch.object(app_mod.assemble, "character_segment", return_value=("seg", "")):
+            with self.assertRaises(ValueError) as ctx:
+                app_mod.resolve_job(spec)
+        self.assertEqual(str(ctx.exception),
+                         "secondbrain character 'Zed Otter' has no note at Characters/Zed Otter.md")
+
+    def test_library_character_never_looks_up_a_note(self):
+        spec = {"model": "stub-model.safetensors",
+                "characters": [{"source": "library", "name": "Ann", "text": "blue hair"}]}
+        with mock.patch.object(app_mod.secondbrain, "get_character") as gc, \
+             mock.patch.object(app_mod.assemble, "character_segment", return_value=("seg", "")):
+            app_mod.resolve_job(spec)
+        gc.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
