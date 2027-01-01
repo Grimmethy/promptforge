@@ -385,7 +385,7 @@ class PidfileAndInterruptTest(Base):
         pf = NoGpu()
         self.assertEqual(self.run_runner(pf), 1)
         self.assertEqual(self.state(j["id"]), "queued")
-        self.assertNotIn("release", pf.calls)                               # nothing was acquired, so nothing is released
+        self.assertEqual(pf.calls[-1], "release")                           # the acquire was attempted, so the lease is released in case the server took it
         self.assertFalse(os.path.exists(self.pidfile))
 
 

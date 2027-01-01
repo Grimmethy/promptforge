@@ -51,6 +51,38 @@ class FailingClient:
         return []
 
 
+class LeaseThenRaiseClient:
+    """A gpu client whose acquire takes the lease and then fails."""
+
+    def __init__(self):
+        self.lease = False
+        self.released = False
+
+    def gpu_acquire(self, owner):
+        self.lease = True
+        raise pf_client.SlotFillError("PromptForge /api/gpu/acquire answered 500: ComfyUI did not become ready within 300s")
+
+    def gpu_release(self):
+        self.released = True
+        self.lease = False
+
+    def models(self):
+        return []
+
+
+class ReleaseRaisesClient:
+    """A gpu client whose acquire fails and whose release also fails."""
+
+    def gpu_acquire(self, owner):
+        raise pf_client.SlotFillError("PromptForge /api/gpu/acquire answered 500: ComfyUI did not become ready within 300s")
+
+    def gpu_release(self):
+        raise RuntimeError("release broke")
+
+    def models(self):
+        return []
+
+
 class _Resp:
     def __enter__(self):
         return self
@@ -116,6 +148,21 @@ class GpuAcquireWaitTest(unittest.TestCase):
         code = runner.run(self.store, FailingClient(), out=lambda m: None, sleep=lambda s: None, reasons=reasons)
         self.assertEqual(code, 1)
         self.assertIn("ComfyUI did not become ready within 300s", reasons[0])
+
+    def test_an_acquire_that_raises_after_taking_the_lease_releases_it(self):
+        pf = LeaseThenRaiseClient()
+        code = runner.run(self.store, pf, out=lambda m: None, sleep=lambda s: None, reasons=[])
+        self.assertTrue(pf.released)
+        self.assertFalse(pf.lease)
+        self.assertEqual(code, 1)
+
+    def test_a_release_that_raises_keeps_the_acquire_reason_and_exit_code_1(self):
+        reasons, msgs = [], []
+        code = runner.run(self.store, ReleaseRaisesClient(), out=msgs.append, sleep=lambda s: None, reasons=reasons)
+        self.assertEqual(code, 1)
+        self.assertEqual(len(reasons), 1)
+        self.assertIn("ComfyUI did not become ready within 300s", reasons[0])
+        self.assertTrue(any("could not release the GPU session" in m and "release broke" in m for m in msgs))
 
 
 if __name__ == "__main__":
