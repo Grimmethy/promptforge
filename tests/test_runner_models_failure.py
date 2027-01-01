@@ -69,6 +69,30 @@ class TestModelsFailure(unittest.TestCase):
             any("could not list models from ComfyUI" in r for r in reasons),
             "runner must append to reasons; reasons: %r" % reasons,
         )
+        self.assertEqual(pf.models.call_count, 1, "pf.models() must be called once on failure")
+
+    def test_models_failure_records_reason_exactly_once(self):
+        """The models failure must be appended to reasons exactly once, not duplicated."""
+        store = FakeStore()
+        pf = mock.MagicMock()
+        pf.models.side_effect = ConnectionError("ComfyUI not reachable")
+        pf.gpu_acquire.return_value = True
+        pf.gpu_release.return_value = None
+
+        reasons = []
+        runner.run(
+            store,
+            pf,
+            limit=0,
+            reasons=reasons,
+            out=lambda msg: None,
+            sleep=lambda s: None,
+            now=lambda: 1_700_000_000,
+            wait=lambda *a, **k: True,
+        )
+
+        self.assertEqual(len(reasons), 1, "reasons must get exactly one entry; got %r" % reasons)
+        self.assertIn("ComfyUI not reachable", reasons[0])
 
     def test_models_failure_no_reasons_list_still_logs(self):
         """Even without a reasons list, the failure must still be logged."""
@@ -125,6 +149,7 @@ class TestModelsFailure(unittest.TestCase):
         )
 
         self.assertEqual(code, 0, "runner must return 0 when models() succeeds")
+        self.assertEqual(pf.models.call_count, 1, "pf.models() must be called once on success")
 
 
     def test_models_failure_is_not_retried(self):
