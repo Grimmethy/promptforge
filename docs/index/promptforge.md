@@ -19,15 +19,15 @@
 - [[doc/index/promptforge-docs-agents|docs/agents/]] -- 1 file
 - [[doc/index/promptforge-gallery|gallery/]] -- 1 file
 - [[doc/index/promptforge-scripts|scripts/]] -- 4 files
-- [[doc/index/promptforge-scripts-jobs|scripts/jobs/]] -- 8 files
+- [[doc/index/promptforge-scripts-jobs|scripts/jobs/]] -- 9 files
 - [[doc/index/promptforge-scripts-slot-fill|scripts/slot_fill/]] -- 11 files
 - [[doc/index/promptforge-scripts-slot-fill-adapters|scripts/slot_fill/adapters/]] -- 3 files
-- [[doc/index/promptforge-server|server/]] -- 3 files
+- [[doc/index/promptforge-server|server/]] -- 4 files
 - [[doc/index/promptforge-server-core|server/core/]] -- 37 files
 - [[doc/index/promptforge-server-core-vendor|server/core/vendor/]] -- 2 files
-- [[doc/index/promptforge-test|test/]] -- 54 files
+- [[doc/index/promptforge-test|test/]] -- 55 files
 - [[doc/index/promptforge-test-fixtures|test/fixtures/]] -- 1 file
-- [[doc/index/promptforge-tests|tests/]] -- 19 files
+- [[doc/index/promptforge-tests|tests/]] -- 20 files
 - [[doc/index/promptforge-ui|ui/]] -- 1 file
 - [[doc/index/promptforge-web|web/]] -- 17 files
 <!-- wiki-index:end -->
