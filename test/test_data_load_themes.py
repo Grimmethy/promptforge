@@ -3,6 +3,7 @@ Covers the shallow-merge contract: base-only, overlay-add, overlay-replace
 (base keys not retained), and missing-file cases."""
 import os
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -44,6 +45,27 @@ class LoadThemesTest(unittest.TestCase):
             with mock.patch.object(data, "_load_overlay", return_value={}):
                 result = data.load_themes()
         self.assertEqual(result, {})
+
+
+class LoadThemesRealOverlayTest(unittest.TestCase):
+    def test_overlay_file_replaces_base_entry_in_temp_data_dir(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = os.path.join(tmp, "data")
+            nsfw_dir = os.path.join(data_dir, "nsfw")
+            os.makedirs(nsfw_dir)
+            with open(os.path.join(data_dir, "themes.yaml"), "w", encoding="utf-8") as fh:
+                fh.write("themes:\n  none:\n    style: BASE\n  extra:\n    style: EXTRA\n")
+            with open(os.path.join(nsfw_dir, "themes.yaml"), "w", encoding="utf-8") as fh:
+                fh.write("themes:\n  none:\n    style: OVERLAY\n")
+            flag = os.path.join(nsfw_dir, "enabled")
+            with open(flag, "w", encoding="utf-8") as fh:
+                fh.write("")
+            with mock.patch.object(data, "DATA_DIR", data_dir):
+                with mock.patch.object(data, "NSFW_DIR", nsfw_dir):
+                    with mock.patch.object(data, "_NSFW_FLAG", flag):
+                        result = data.load_themes()
+        self.assertEqual(result["none"], {"style": "OVERLAY"})
+        self.assertEqual(result["extra"], {"style": "EXTRA"})
 
 
 if __name__ == "__main__":
