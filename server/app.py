@@ -635,7 +635,11 @@ def resolve_job(spec):
         if c_nsfw:
             nsfw = True
         if c.get("source") == "secondbrain" and not c.get("text"):
-            sb = secondbrain.get_character(c.get("name", ""))
+            name = c.get("name", "")
+            sb = secondbrain.get_character(name)
+            if not sb:
+                # no note (or no vault): fail the job instead of building an empty-text character
+                raise ValueError(f"secondbrain character '{name}' has no note at Characters/{name}.md")
             c = {**c, "text": sb.get("base", "")}
         seg, neg = assemble.character_segment(c)
         char_segs.append(seg)
