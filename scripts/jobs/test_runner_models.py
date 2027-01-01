@@ -53,6 +53,13 @@ class JobPFModelsTests(unittest.TestCase):
         with mock.patch.object(runner.JobPF, "_call", return_value={"checkpoints": ["a.safetensors", 3]}):
             self.assertEqual(pf.models(), ["a.safetensors"])
 
+    def test_models_returns_empty_list_when_checkpoints_missing_or_null(self):
+        pf = runner.JobPF.__new__(runner.JobPF)
+        with mock.patch.object(runner.JobPF, "_call", return_value={}):
+            self.assertEqual(pf.models(), [])
+        with mock.patch.object(runner.JobPF, "_call", return_value={"checkpoints": None}):
+            self.assertEqual(pf.models(), [])
+
 
 class RunModelListingTests(unittest.TestCase):
     def test_run_returns_1_and_renders_nothing(self):
