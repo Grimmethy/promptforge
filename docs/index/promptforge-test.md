@@ -14,7 +14,7 @@ Back to the [[doc/index/promptforge|repo map]].
 - `test/test_data_load_themes.py` -- It contains four unittest test methods verifying the shallow-merge contract of data.load_themes().
 - `test/test_gallery_chars.py` -- The file contains Python unit tests for gallery character resolution and gallery route filters using a temporary gallery directory.
 - `test/test_gallery_delete_count.py` -- A Python unittest file verifying that web/app.js uses dropTiles to lower gallery counters exactly once.
-- `test/test_gallery_events.py` -- It contains Python unit tests for an events module and API routes.
+- `test/test_gallery_events.py` -- The file contains Python unit tests for an events module and SSE route handling.
 - `test/test_gallery_preview_shape.py` -- A Python unittest file verifying CSS rules for gallery tile aspect ratios, cropping prevention, and responsive layout.
 - `test/test_gallery_sweep.py` -- A Python test file containing unittest cases for gallery reference scanning and sweep functionality.
 - `test/test_gpu_acquire_wait.py` -- Tests GPU acquire wait behavior including timeout budget, slow success, and error reason propagation.
@@ -40,6 +40,7 @@ Back to the [[doc/index/promptforge|repo map]].
 - `test/test_model_importer.py` -- The file contains Python unit tests for a model importer module that parses links, builds plans, and downloads files.
 - `test/test_models_routes.py` -- It contains Python unit tests for model import API routes using fakes and temp folders.
 - `test/test_models_session_routes.py` -- Tests for session-based model import and session status API routes.
+- `test/test_nsfw_per_character.py` -- A Python unittest file verifying that NSFW flags do not propagate between characters.
 - `test/test_queue_ui.py` -- It contains Python unit tests for JavaScript queue formatting, grouping, and wiring helpers.
 - `test/test_regenerate_from_gallery.py` -- Unit tests for the /api/regenerate endpoint's from_gallery parameter, covering path validation, upload precedence, and defaults.
 - `test/test_secondbrain_body_to_base.py` -- Tests that _body_to_base extracts keyword sections from markdown text correctly.
@@ -47,7 +48,7 @@ Back to the [[doc/index/promptforge|repo map]].
 - `test/test_slot_fill_cf_adapter.py` -- It defines a fake HTTP server and unit tests for the CharacterForge slot-fill adapter.
 - `test/test_slot_fill_cli.py` -- It contains Python unit tests for slot-fill CLI argument parsing, run sequences, GPU handling, and forge mode.
 - `test/test_slot_fill_engine.py` -- A Python test file defining fake adapters and clients to unit test a slot-fill engine's run loop.
-- `test/test_slot_fill_report.py` -- A Python unittest file testing the slot-fill report generation with assertions on summary text and file outputs.
+- `test/test_slot_fill_report.py` -- It contains Python unit tests for the slot-fill report module.
 - `test/test_tile_dedupe.py` -- Tests for a tile deduplication helper and its wiring in app.js and index.html.
 - `test/test_tones.py` -- Unit tests for tone loading, assembly, and UI integration in a prompt generation system.
 - `test/test_verbatim_prompt.py` -- It defines unit tests for verbatim prompt mode in a Python test file.
