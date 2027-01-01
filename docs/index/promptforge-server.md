@@ -10,5 +10,6 @@ Back to the [[doc/index/promptforge|repo map]].
 
 ## other
 
-- `server/app.py` -- It is a Python Flask backend file containing server code, imports, and route definitions.
+- `server/app.py` -- A Flask backend that serves static files and proxies GPU requests to a ComfyUI instance.
+- `server/test_resolve_job_secondbrain.py` -- It is a Python test file containing eight unit tests for the resolve_job function with mocked secondbrain and assemble modules.
 <!-- wiki-index:end -->
