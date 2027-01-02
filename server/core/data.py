@@ -103,9 +103,8 @@ def _load_yaml(path):
         return data if isinstance(data, dict) else {}
     except FileNotFoundError:
         return {}
-    except Exception as exc:  # noqa: BLE001
-        print(f"[promptforge] failed to parse {path}: {exc}")
-        return {}
+    except (yaml.YAMLError, UnicodeDecodeError) as exc:
+        raise ValueError(f"failed to parse {path}: {exc}") from exc
 
 
 # ------------------------------------------------------------------- keywords
